@@ -518,7 +518,7 @@ public sealed class ThirdPersonGame : MonoBehaviour
             float left = w * 0.065f;
             float top = h * 0.29f;
             Panel(new Rect(left - 17f, top - 12f, 374f, 209f));
-            GUI.Label(new Rect(left, top, 330f, 27f), "RIKO'S NIGHT PATROL", label);
+            GUI.Label(new Rect(left, top, 330f, 27f), "THIRD-PERSON SHOOTER", label);
             GUI.Label(new Rect(left, top + 25f, 340f, 59f), "Harbor District", heading);
             GUI.Label(new Rect(left, top + 104f, 345f, 27f), "Enter / Click  ·  Start patrol", label);
             GUI.Label(new Rect(left, top + 142f, 350f, 32f), "WASD  Move    RMB  ADS    LMB  Fire", label);

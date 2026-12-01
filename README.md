@@ -1,4 +1,4 @@
-# 莉子的夜巡 · 滨港街区
+# 第三人称射击
 
 用 Unity `6000.6.10f1` 打开本项目，载入 `Assets/Scenes/Main.unity` 并进入 Play Mode。按 Enter 或单击开始。首批四名对手被击倒后，第二批四名对手进场。
 
@@ -16,14 +16,14 @@
 
 ## 开发
 
-- `Assets/Scripts/Harbor` 是当前第三人称玩法、角色持枪和导航加载代码。
+- `Assets/Scripts/Harbor` 是当前第三人称射击、角色持枪和导航加载代码。
 - `Assets/Editor/HarborStage.cs` 与 `HarborDistrict.cs` 是场景生成代码。Unity 菜单 **GirlShooter → Rebuild Harbor District** 会按该代码重建主场景。
 - `Assets/Characters/Harbor` 存放人形底模与蒙皮服装，`Assets/Env/Harbor` 存放武器、街区与材质资源。
 - `Archive/HarborV1/Main.unity.bak` 存有第一次滨港改版的场景文件，`Archive/PreHarbor/Main.unity.bak` 存有此前的校园场景。
 
 ## 素材
 
-- 莉子的人形底模来自 pixiv / VRoid Project 的 β AvatarSample 1 Darkness 版本。 [CC0 许可与角色说明](https://vroid.pixiv.help/hc/en-us/articles/360012381793)
+- 玩家人形底模来自 pixiv / VRoid Project 的 β AvatarSample 1 Darkness 版本。 [CC0 许可与角色说明](https://vroid.pixiv.help/hc/en-us/articles/360012381793)
 - 人机的人形底模来自 pixiv / VRoid Project 的 β AvatarSample 2（Vivi）。 [CC0 许可与角色说明](https://vroid.pixiv.help/hc/en-us/articles/360014900273)
 - 两个 VRM 文件来自 [OpenGameArt 的 VRoid CC0 汇集页](https://opengameart.org/content/vroid-studio-cc0-models)。
 - 人形走路、奔跑与待机动作来自项目已有的 Unity-Chan 资源，由 Unity Technologies Japan 提供（© UTJ/UCL）。 [Unity-Chan 许可](https://unity3d.jp/unity-chan/license?lang=en)
