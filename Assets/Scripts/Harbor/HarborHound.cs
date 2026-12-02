@@ -21,6 +21,7 @@ public sealed class HarborHound : MonoBehaviour
     [SerializeField] Transform turret;
     [SerializeField] MeshRenderer[] enamel;
     [SerializeField] Leg[] legs;
+    [SerializeField] LineRenderer telegraphBeam;
 
     const float UpperLength = .39f;
     const float LowerLength = .43f;
@@ -30,37 +31,73 @@ public sealed class HarborHound : MonoBehaviour
     Vector3 lastOrigin;
     bool planted;
     Vector3 turretRest;
+    float damageFlash;
+    Color baseTint = Color.white;
+    MaterialPropertyBlock tintBlock;
 
     public Vector3 Eye => optics.position;
     public Vector3 Center => chassis.position + Vector3.up * .025f;
 
-    public void Configure(Transform hull, Transform sensor, Transform mount, MeshRenderer[] paint, Leg[] assembly)
+    public void Configure(Transform hull, Transform sensor, Transform mount, MeshRenderer[] paint, Leg[] assembly,
+        LineRenderer telegraph = null)
     {
         chassis = hull;
         optics = sensor;
         turret = mount;
         enamel = paint;
         legs = assembly;
+        telegraphBeam = telegraph;
     }
 
     void Awake()
     {
         turretRest = turret.localPosition;
+        tintBlock = new MaterialPropertyBlock();
         float groundLift = .025f;
         foreach (var leg in legs) leg.Pad.localPosition += Vector3.up * groundLift;
+        if (telegraphBeam != null) telegraphBeam.enabled = false;
     }
 
-    public bool IsWeakPoint(Vector3 impact) => (impact - optics.position).sqrMagnitude < .112f;
+    public bool IsWeakPoint(Vector3 impact) => (impact - optics.position).sqrMagnitude < .125f;
 
     public void AlternatePaint()
     {
-        var block = new MaterialPropertyBlock();
-        block.SetColor("_Color", new Color(.67f,.73f,.75f,1f));
-        foreach (var piece in enamel) piece.SetPropertyBlock(block);
+        baseTint = new Color(.48f, .54f, .64f, 1f);
+        ApplyTint(baseTint);
+    }
+
+    public void FlashDamage() => damageFlash = 1f;
+
+    public void SetTelegraph(bool active, Vector3 target)
+    {
+        if (telegraphBeam == null) return;
+        telegraphBeam.enabled = active;
+        if (!active) return;
+        Vector3 start = optics.position + optics.forward * 0.12f;
+        telegraphBeam.SetPosition(0, start);
+        telegraphBeam.SetPosition(1, target);
+    }
+
+    void ApplyTint(Color col)
+    {
+        if (enamel == null || tintBlock == null) return;
+        for (int i = 0; i < enamel.Length; i++)
+        {
+            if (enamel[i] == null) continue;
+            enamel[i].GetPropertyBlock(tintBlock);
+            tintBlock.SetColor("_Color", col);
+            enamel[i].SetPropertyBlock(tintBlock);
+        }
     }
 
     public void Pose(Vector3 velocity, Quaternion aim, float kick, bool sheltered, float dt)
     {
+        if (damageFlash > 0f)
+        {
+            damageFlash = Mathf.MoveTowards(damageFlash, 0f, dt * 6.5f);
+            ApplyTint(Color.Lerp(baseTint, new Color(1.6f, 0.45f, 0.55f, 1f), damageFlash));
+        }
+
         float speed = velocity.magnitude;
         Vector3 local = transform.InverseTransformDirection(velocity);
         float motion = Mathf.Clamp01(speed / 2.9f);

@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Wharf carved limestone
-  m_Shader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: c744be43a1e3f40809975db2168157f6, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -68,9 +68,9 @@ Material:
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _GlossMapScale: 0.85
-    - _Glossiness: 0.27
+    - _Glossiness: 0.34
     - _GlossyReflections: 1
-    - _Metallic: 0.015
+    - _Metallic: 0.04
     - _Mode: 0
     - _OcclusionStrength: 0.62
     - _Parallax: 0.02
@@ -78,9 +78,11 @@ Material:
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _UVSec: 0
+    - _Wetness: 0.35
     - _ZWrite: 1
     m_Colors:
-    - _Color: {r: 0.7411765, g: 0.77254903, b: 0.76862746, a: 1}
+    - _Color: {r: 0.49411765, g: 0.53333336, b: 0.6117647, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _MoonRim: {r: 0.29803923, g: 0.5764706, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

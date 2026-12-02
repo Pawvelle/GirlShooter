@@ -12,12 +12,12 @@ public static partial class HarborStage
         void RangeProps()
         {
             var root = NewGroup("Dockside equipment", props, Vector3.zero);
-            var oxidized = Material("Breakwater oxidized iron", "#3B4850", .32f, .38f, concrete, 1.5f);
-            var structural = Material("Breakwater safety enamel", "#986343", .44f, .30f, concrete, 2f);
-            var gatePaint = Material("Breakwater cargo enamel", "#315358", .40f, .37f, concrete, 2.5f);
-            var rubber = Material("Breakwater black rubber", "#1E252A", .19f, .06f);
-            var copper = Glow("Breakwater sodium indicator", "#FF8853", 1.62f);
-            var cyan = Glow("Breakwater terminal green", "#83E8CE", 1.55f);
+            var oxidized = Material("Breakwater oxidized iron", "#253140", .38f, .44f, concrete, 1.5f, true);
+            var structural = Material("Breakwater safety enamel", "#8A473E", .46f, .34f, concrete, 2f, true);
+            var gatePaint = Material("Breakwater cargo enamel", "#224658", .44f, .40f, concrete, 2.5f, true);
+            var rubber = Material("Breakwater black rubber", "#151924", .22f, .08f, null, 1f, true);
+            var copper = Glow("Breakwater sodium indicator", "#E58B4F", 1.8f);
+            var cyan = Glow("Breakwater terminal green", "#94C2DD", 1.8f);
             var north = NewGroup("North gantry and extraction", root, Vector3.zero);
             foreach (int side in new[] { -1, 1 })
             {
@@ -45,13 +45,16 @@ public static partial class HarborStage
             Box(north, "Gantry top rail", new Vector3(0f, 8.46f, 26.21f), new Vector3(10.7f, .069f, .072f), metal);
             for (int i = -4; i <= 4; i++)
                 Box(north, "Gantry handrail upright", new Vector3(i * 1.25f, 8f, 26.21f), new Vector3(.055f, .92f, .053f), metal);
-            Box(north, "North egress sign back", new Vector3(0f, 6.91f, 24.89f), new Vector3(4.43f, .46f, .092f), rubber);
-            Label(north, "NORTH GANTRY  /  03", new Vector3(0f, 6.91f, 24.824f), 0f, "#DBD6C9", .055f);
+            NeonBillboard(north, "North gantry signboard", "Sign_NorthGantry.png",
+                new Vector3(0f, 6.85f, 24.85f), new Vector3(4.5f, 1.85f, 0.14f), Quaternion.identity, "#74D2FF", 0.9f);
 
             ShedLight(north, new Vector3(-3.9f, 7.06f, 24.99f), new Vector3(-.5f, .08f, 18.2f),
-                "#FFD4AB", 6.2f, 19f, 48f, copper);
-            ShedLight(north, new Vector3(3.6f, 7.16f, 24.93f), new Vector3(.5f, .08f, 24.8f),
-                "#95C6EB", 4.8f, 16f, 55f, cyan);
+                "#FFD092", 4.4f, 20f, 48f, copper);
+            var gantryCool = NightLight(north, "North gantry cool fill", new Vector3(3.6f, 7.16f, 24.93f),
+                LightType.Spot, "#78D2FF", 3.8f, 18f);
+            gantryCool.transform.rotation = Quaternion.LookRotation(new Vector3(.5f, .08f, 24.8f) - gantryCool.transform.position);
+            gantryCool.spotAngle = 55f;
+            gantryCool.innerSpotAngle = 28f;
 
             Box(north, "Gantry control gallery", new Vector3(0f, 5.78f, 30.86f), new Vector3(8.9f, 2.53f, 1.61f), oxidized);
             Box(north, "Gantry gallery brow", new Vector3(0f, 7.07f, 30.08f), new Vector3(9.2f, .24f, 1.7f), structural);
@@ -95,7 +98,8 @@ public static partial class HarborStage
                 Box(booth, "Gate piston cover", new Vector3(side * 2.28f, 1.26f, .05f), new Vector3(.39f, 2.46f, .45f), structural);
                 Box(booth, "Gate sealed status", new Vector3(side * 2.43f, 2.34f, -.21f), new Vector3(.10f, .26f, .03f), copper);
             }
-            Label(booth, "AUTHORIZED EGRESS", new Vector3(0f, 2.74f, -.301f), 0f, "#DDDAD0", .041f);
+            NeonBillboard(booth, "Gate egress signboard", "Sign_Signal02.png",
+                new Vector3(0f, 2.74f, -.32f), new Vector3(3.6f, 1.45f, 0.10f), Quaternion.identity, "#74D2FF", 0.7f);
             Cover.Add(new Vector3(5.79f, .1f, 21.18f));
             Cover.Add(new Vector3(-5.55f, .1f, 21.42f));
 
@@ -139,8 +143,7 @@ public static partial class HarborStage
                     new Vector3(.071f, .047f, .027f), dark);
             }
             Box(root, "Crate locator plaque", new Vector3(-.54f, h * .72f, -depth * .5f - .058f),
-                new Vector3(.39f, .145f, .026f), dark);
-            Label(root, "PORT / 04", new Vector3(-.54f, h * .72f, -depth * .5f - .074f), 0f, "#C9D7CB", .028f);
+                new Vector3(.39f, .145f, .026f), metal);
             for (int i = -1; i <= 1; i++)
                 Box(root, "Fork lift skid", new Vector3(i * .88f, .065f, 0f), new Vector3(.19f, .13f, depth + .15f), dark);
         }
@@ -231,28 +234,9 @@ public static partial class HarborStage
         void Container(Transform root, Vector3 at, Material enamel, Material frame, Material rubber, string label)
         {
             var unit = NewGroup("Ribbed freight container " + label, root, at);
-            Box(unit, "Enamel body", Vector3.up * 1.29f, new Vector3(2.39f, 2.56f, 5.25f), enamel, true);
-            foreach (int side in new[] { -1, 1 })
-            {
-                for (int i = -8; i <= 8; i++)
-                    Box(unit, "Rolled panel corrugation", new Vector3(side * 1.213f, 1.3f, i * .29f),
-                        new Vector3(.062f, 2.34f, .128f), enamel);
-                foreach (int height in new[] { 0, 1 })
-                    Box(unit, "Container edge beam", new Vector3(side * 1.214f, .093f + height * 2.39f, 0f),
-                        new Vector3(.13f, .13f, 5.38f), frame);
-                foreach (int end in new[] { -1, 1 })
-                    Box(unit, "Container corner casting", new Vector3(side * 1.20f, 1.28f, end * 2.64f),
-                        new Vector3(.15f, 2.63f, .14f), frame);
-                Cylinder(unit, "Door locking rod", new Vector3(side * .52f, 1.29f, -2.669f),
-                    .053f, 2.39f, frame, Quaternion.identity);
-                for (int hinge = 0; hinge < 3; hinge++)
-                    Box(unit, "Door hinge", new Vector3(side * 1.02f, .41f + hinge * .88f, -2.65f),
-                        new Vector3(.22f, .09f, .13f), frame);
-            }
-            Box(unit, "Door center gasket", new Vector3(0f, 1.29f, -2.638f), new Vector3(.026f, 2.42f, .03f), rubber);
-            Box(unit, "Door manufacturer plaque", new Vector3(-.81f, 1.96f, -2.654f),
-                new Vector3(.29f, .21f, .035f), frame);
-            Label(unit, label, new Vector3(.10f, 2.16f, -2.653f), 0f, "#E2D5BC", .043f);
+            PlaceGlbProp(unit, "3D ISO Container " + label, "CargoContainer_3D.glb",
+                Vector3.zero, Quaternion.identity, new Vector3(0.94f, 1.0f, 0.88f), warmAccent: label.Contains("CUSTOMS"));
+            SolidVolume(unit, "Container collision", new Vector3(0f, 1.28f, 0f), new Vector3(2.42f, 2.56f, 5.28f));
         }
     }
 }

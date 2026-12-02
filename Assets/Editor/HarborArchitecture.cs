@@ -13,15 +13,15 @@ public static partial class HarborStage
 
         void ArchitecturalMaterials()
         {
-            facadeBrick = ArchitectureSurface("Wharf kiln brick", "sandstone_brick_wall_01", "#A69B96", .62f);
-            pierStone = ArchitectureSurface("Wharf carved limestone", "old_sandstone_02", "#BDC5C4", .53f);
-            coping = Material("Wharf trim stone", "#ABA9A0", .37f, 0f, concrete, 1.23f);
-            roofTile = Material("Wharf folded zinc", "#425661", .49f, .40f, concrete, 1.75f);
-            windowFrame = Material("Wharf dark bronze glazing frames", "#423E39", .51f, .38f);
-            interiorDark = Material("Wharf darkened recessed glazing", "#25424A", .84f, .42f);
-            interiorGold = WindowGlass("Wharf glass · golden recess", "#F0C28E", .75f);
-            interiorBlue = WindowGlass("Wharf glass · moonlit recess", "#8BB2BD", .51f);
-            warmLantern = Glow("Wharf lantern opal glass", "#FFEBC4", 2.5f);
+            facadeBrick = ArchitectureSurface("Wharf kiln brick", "sandstone_brick_wall_01", "#6C6A78", .62f);
+            pierStone = ArchitectureSurface("Wharf carved limestone", "old_sandstone_02", "#7E889C", .53f);
+            coping = Material("Wharf trim stone", "#6A7184", .37f, 0f, concrete, 1.23f, true);
+            roofTile = Material("Wharf folded zinc", "#273547", .55f, .46f, concrete, 1.75f, true);
+            windowFrame = Material("Wharf dark bronze glazing frames", "#292D3A", .51f, .45f, null, 1f, true);
+            interiorDark = Material("Wharf darkened recessed glazing", "#162C3D", .86f, .45f);
+            interiorGold = WindowGlass("Wharf glass · golden recess", "#F0B97C", .90f);
+            interiorBlue = WindowGlass("Wharf glass · moonlit recess", "#9EC2DC", .72f);
+            warmLantern = Glow("Wharf lantern opal glass", "#FFD89B", 2.2f);
             archBlocks = ArchitectureMesh("Carved Wharf arch", BuildArch);
             doorFan = ArchitectureMesh("Wharf arched glazing", BuildDoorFan);
             pitchedRoof = ArchitectureMesh("Wharf pitched roof", BuildPitchedRoof);
@@ -156,9 +156,21 @@ public static partial class HarborStage
                 new Vector3(width * .66f, .106f, .185f), metal);
 
             float boardX = left ? -bayWidth * .28f : bayWidth * .35f;
-            var board = NewGroup("Enamel address board", root, new Vector3(boardX, groundBayHeight - .44f, -.28f));
-            Box(board, "Enamel plate", Vector3.zero, new Vector3(Mathf.Min(width, 3.01f), .39f, .075f), windowFrame);
-            Label(board, lettering, new Vector3(0f,0f,-.048f), 0f, left ? "#F0DDBB" : "#D9E3E5", .045f);
+            string texFile = lettering.Contains("LANTERN") ? "Sign_LanternHouse.png"
+                : lettering.Contains("TIDE") ? "Sign_TideMarket.png"
+                : lettering.Contains("CUSTOMS") ? "Sign_CustomsPier04.png"
+                : "Sign_NorthGantry.png";
+            NeonBillboard(root, "Enamel address signboard", texFile,
+                new Vector3(boardX, groundBayHeight - .32f, -.32f),
+                new Vector3(Mathf.Min(width, 3.30f), 1.38f, .12f),
+                Quaternion.identity, left ? "#F0BC78" : "#80D2F4", 0.85f);
+
+            // Ground-floor sloped architectural awnings over arcade bays
+            var awning = Box(root, "Ground storefront awning", new Vector3(0f, spring + 0.18f, -.66f),
+                new Vector3(width * 0.92f, 0.10f, 1.18f), roofTile);
+            awning.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            Box(root, "Awning front fascia", new Vector3(0f, spring + 0.04f, -1.24f),
+                new Vector3(width * 0.92f, 0.11f, 0.06f), metal);
 
             for (int i = 0; i < bays - 1; i++)
             {
@@ -333,9 +345,8 @@ public static partial class HarborStage
             Box(terminal,"Ventilator canopy", new Vector3(0f,14.66f,1.6f), new Vector3(4.65f,.12f,2.28f), roofTile);
             for (int i=-3;i<=3;i++)
                 Box(terminal,"Cupola louvers", new Vector3(i*.54f,14.24f,.612f), new Vector3(.41f,.43f,.04f),roofTile);
-            var board = NewGroup("Ferry works painted name", terminal, new Vector3(0f,5.10f,-3.91f));
-            Box(board, "Painted sign base", Vector3.zero, new Vector3(5.8f,.59f,.06f), windowFrame);
-            Label(board, "NORTH FERRY WORKS", new Vector3(0f,0f,-.048f),0f,"#DAC8AF",.066f);
+            NeonBillboard(terminal, "Ferry works signboard", "Sign_NorthGantry.png",
+                new Vector3(0f, 5.10f, -3.98f), new Vector3(5.6f, 2.2f, 0.14f), Quaternion.identity, "#80D2F4", 0.8f);
         }
 
         static Mesh BuildArch()

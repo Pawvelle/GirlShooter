@@ -2,9 +2,9 @@ Shader "GirlShooter/HarborSky"
 {
     Properties
     {
-        _Zenith ("Zenith", Color) = (0.02, 0.035, 0.09, 1)
-        _Horizon ("Horizon", Color) = (0.09, 0.13, 0.25, 1)
-        _HarborGlow ("City haze", Color) = (0.22, 0.12, 0.21, 1)
+        _Zenith ("Zenith", Color) = (0.02, 0.035, 0.095, 1)
+        _Horizon ("Horizon", Color) = (0.08, 0.14, 0.30, 1)
+        _HarborGlow ("Neon City Haze", Color) = (0.28, 0.12, 0.36, 1)
     }
     SubShader
     {
@@ -35,7 +35,7 @@ Shader "GirlShooter/HarborSky"
 
             float Hash(float2 p)
             {
-                return frac(sin(dot(p, float2(124.61, 298.75))) * 46375.73);
+                return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
             }
 
             float Noise(float2 p)
@@ -53,33 +53,54 @@ Shader "GirlShooter/HarborSky"
                       + 0.13 * Noise(p * 4.31 - 12.3) + 0.06 * Noise(p * 8.5);
             }
 
+            float Stars(float3 d, float scale)
+            {
+                float2 uv = d.xz / max(0.22, d.y + 0.45) * scale;
+                float2 cell = floor(uv);
+                float2 f = frac(uv) - 0.5;
+                float rnd = Hash(cell);
+                if (rnd < 0.965) return 0.0;
+                float dist = length(f - (float2(Hash(cell + 1.7), Hash(cell + 9.3)) - 0.5) * 0.6);
+                float twinkle = 0.65 + 0.35 * sin(_Time.y * (1.5 + rnd * 3.0) + rnd * 20.0);
+                return smoothstep(0.14, 0.01, dist) * twinkle * smoothstep(0.05, 0.35, d.y);
+            }
+
             half4 Frag(SkyVertex i) : SV_Target
             {
                 float3 d = normalize(i.direction);
                 float altitude = max(d.y, 0.0);
-                float city = pow(saturate(dot(d, normalize(float3(0.23, 0.03, 0.97)))), 4.0);
-                float haze = city * exp(-altitude * 9.2);
+
+                // Midnight indigo-to-twilight sky gradient + dual neon city horizon bounce
                 float3 sky = lerp(_Horizon.rgb, _Zenith.rgb, smoothstep(0.0, 0.58, altitude));
-                sky = lerp(sky, _HarborGlow.rgb, 0.54 * haze);
-                sky = lerp(sky, _Horizon.rgb * 0.42, smoothstep(0.0, 0.30, max(-d.y, 0.0)));
+                float cityMag = pow(saturate(dot(d, normalize(float3(-0.35, 0.02, 0.93)))), 3.0);
+                float cityCyan = pow(saturate(dot(d, normalize(float3(0.42, 0.02, 0.90)))), 3.5);
+                sky += _HarborGlow.rgb * (cityMag * exp(-altitude * 7.5) * 0.72);
+                sky += float3(0.06, 0.28, 0.42) * (cityCyan * exp(-altitude * 8.0) * 0.55);
+                sky = lerp(sky, _Horizon.rgb * 0.35, smoothstep(0.0, 0.30, max(-d.y, 0.0)));
 
-                float3 sun = normalize(float3(0.58, 0.10, 0.80));
-                float distanceToSun = length(d - sun);
-                float3 sunTint = float3(1.0, .66, .47);
-                float disk = (1.0 - smoothstep(.021, .024, distanceToSun)) * .37;
-                float warmth = exp(-distanceToSun * 4.15) * .40;
-                sky += sunTint * (disk + warmth);
+                // Luminous anime moon + atmospheric halo
+                float3 moonDir = normalize(float3(0.44, 0.34, 0.83));
+                float moonDist = length(d - moonDir);
+                float moonDisk = 1.0 - smoothstep(0.032, 0.036, moonDist);
+                float moonHalo = exp(-moonDist * 8.5) * 0.42 + exp(-moonDist * 2.8) * 0.14;
+                float3 moonCol = float3(0.84, 0.93, 1.0) * (moonDisk * 1.45) + float3(0.32, 0.54, 0.92) * moonHalo;
+                sky += moonCol;
 
-                float2 plane = d.xz / max(0.11, d.y + 0.30);
-                float2 p = float2(plane.x * 3.0 + plane.y * 0.8, plane.y * 6.5) + 17.3;
+                // Twinkling multi-layer starfield
+                float starVal = Stars(d, 48.0) * 0.85 + Stars(d + 0.13, 86.0) * 0.55;
+                sky += float3(0.80, 0.90, 1.0) * starVal;
+
+                // Stylized anime night clouds rim-lit by moonlight and neon horizon
+                float2 plane = d.xz / max(0.12, d.y + 0.28);
+                float2 p = float2(plane.x * 2.6 + plane.y * 0.6, plane.y * 5.8) + 14.7 + _Time.y * 0.008;
                 float cloud = Cloud(p);
-                float cover = smoothstep(0.48, 0.70, cloud) * smoothstep(0.015, 0.26, d.y);
-                float edge = smoothstep(0.005, 0.13, cloud - Cloud(p - float2(0.11, 0.075)));
-                float3 darkCloud = lerp(_Zenith.rgb, _Horizon.rgb, .52);
-                float3 cloudLight = lerp(float3(.73,.78,.84), float3(1.0,.72,.60),
-                    exp(-distanceToSun*2.2) * .72);
-                float3 cloudColor = lerp(darkCloud*.82, cloudLight, .34 + edge*.61);
-                return half4(lerp(sky, cloudColor, cover * .83), 1);
+                float cover = smoothstep(0.50, 0.74, cloud) * smoothstep(0.02, 0.28, d.y);
+                float edge = smoothstep(0.005, 0.12, cloud - Cloud(p - float2(0.10, 0.07)));
+                float3 darkCloud = lerp(_Zenith.rgb * 0.95, _Horizon.rgb * 0.85, 0.45);
+                float3 rimCloud = lerp(float3(0.32, 0.44, 0.72), float3(0.68, 0.84, 1.0), exp(-moonDist * 2.4));
+                float3 cloudCol = lerp(darkCloud, rimCloud, 0.22 + edge * 0.62);
+
+                return half4(lerp(sky, cloudCol, cover * 0.76), 1.0);
             }
             ENDCG
         }

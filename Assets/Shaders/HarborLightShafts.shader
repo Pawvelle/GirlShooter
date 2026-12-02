@@ -13,14 +13,14 @@ Shader "Hidden/GirlShooter/HarborLightShafts"
 
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4 _MainTex_TexelSize;
-            float4 _HarborLamps[6];          // xyz: source, w: range
-            float4 _HarborLampDirs[6];       // xyz: direction, w: cosine of the outer half angle
-            float4 _HarborLampColors[6];     // rgb: scattering colour, w: cosine of the inner half angle
+            float4 _HarborLamps[10];         // xyz: source, w: range
+            float4 _HarborLampDirs[10];      // xyz: direction, w: cosine of the outer half angle
+            float4 _HarborLampColors[10];    // rgb: scattering colour, w: cosine of the inner half angle
             int _HarborLampCount;
             UNITY_DECLARE_TEX2DARRAY(_HarborShadowMap);
             float _HarborShadowEnabled;
-            float4x4 _HarborShadowMatrix[6];
-            float _HarborShadowSlice[6];
+            float4x4 _HarborShadowMatrix[10];
+            float _HarborShadowSlice[10];
 
             float3 _HarborRayBase, _HarborRayRight, _HarborRayUp, _HarborViewForward;
 
@@ -43,7 +43,7 @@ Shader "Hidden/GirlShooter/HarborLightShafts"
                 float c = UNITY_SAMPLE_TEX2DARRAY_LOD(_HarborShadowMap, float3(uv + float2(-spread,spread), layer), 0).r;
                 float d = UNITY_SAMPLE_TEX2DARRAY_LOD(_HarborShadowMap, float3(uv + float2(spread,-spread), layer), 0).r;
                 float depth = (along - .084) / range;
-                return lerp(.13, 1.0, dot(smoothstep(depth - .022, depth + .007,float4(a,b,c,d)), float4(.25,.25,.25,.25)));
+                return lerp(.15, 1.0, dot(smoothstep(depth - .022, depth + .007,float4(a,b,c,d)), float4(.25,.25,.25,.25)));
             }
 
             half4 Frag(v2f_img i) : SV_Target
@@ -74,7 +74,7 @@ Shader "Hidden/GirlShooter/HarborLightShafts"
                     float leave = min(distance, -projected + root);
                     if (leave <= enter) continue;
 
-                    const int samples = 26;
+                    const int samples = 24;
                     float stride = (leave - enter) / samples;
                     float beam = 0.0;
                     [loop]
@@ -87,16 +87,15 @@ Shader "Hidden/GirlShooter/HarborLightShafts"
                         float range = length(fromLight);
                         float cone = smoothstep(direction.w, color.w, along / max(0.04, range));
                         if (cone < .002) continue;
-                        float falloff = 1.0 - smoothstep(source.w * 0.55, source.w, range);
-                        float intensity = rcp(0.95 + range * range * 0.035);
-                        float density = lerp(0.45, 1.0, Noise(world * float3(0.53, 0.97, 0.65) + _Time.y * 0.075));
+                        float falloff = 1.0 - smoothstep(source.w * 0.52, source.w, range);
+                        float intensity = rcp(0.95 + range * range * 0.032);
+                        float density = lerp(0.50, 1.0, Noise(world * float3(0.53, 0.97, 0.65) + _Time.y * 0.12));
                         beam += cone * falloff * intensity * density * Visibility(lamp, world, along, source.w);
                     }
                     accumulated += color.rgb * (beam * stride);
                 }
                 float peak = max(accumulated.r, max(accumulated.g, accumulated.b));
-                // Preserve the far silhouettes when multiple spotlight cones overlap.
-                accumulated /= 1.0 + 0.62 * peak;
+                accumulated /= 1.0 + 0.58 * peak;
                 return half4(accumulated, eyeDepth * (1.0 / 70.0));
             }
             ENDCG

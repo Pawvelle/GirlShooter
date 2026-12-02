@@ -8,13 +8,13 @@ public static partial class HarborStage
     {
         var root = new GameObject("Kite-04 Dock Automat") { layer = 2 };
         var chassis = NewGroup("Floating suspension hull", root.transform, Vector3.up * .706f);
-        Material shell = art.Material("Kite · ceramic teal enamel", "#405E6F", .52f, .27f);
-        Material warm = art.Material("Kite · ochre anodized trim", "#BE7345", .47f, .33f);
-        Material inset = art.Material("Kite · dark pressure skin", "#293A45", .43f, .54f);
-        Material alloy = art.Material("Kite · honed titanium", "#718795", .52f, .54f);
-        Material cable = art.Material("Kite · boot rubber and harness", "#253134", .31f, .02f);
-        Material signal = art.Practical("Kite · amber optical core", "#FFC77C", 2.2f);
-        Material cell = art.Practical("Kite · cyan service lights", "#80DBE8", 1.18f);
+        Material shell = art.Material("Kite · ceramic teal enamel", "#222E3D", .58f, .42f);
+        Material warm = art.Material("Kite · ochre anodized trim", "#D9465E", .52f, .38f);
+        Material inset = art.Material("Kite · dark pressure skin", "#161D28", .46f, .58f);
+        Material alloy = art.Material("Kite · honed titanium", "#62788E", .56f, .62f);
+        Material cable = art.Material("Kite · boot rubber and harness", "#181E24", .31f, .05f);
+        Material signal = art.Practical("Kite · amber optical core", "#FF2A58", 3.4f);
+        Material cell = art.Practical("Kite · cyan service lights", "#38ECFF", 2.4f);
         var mesh = RoundedWeaponShell();
         var paint = new List<MeshRenderer>();
 
@@ -136,8 +136,18 @@ public static partial class HarborStage
                 RestPoint=new Vector3(side*.462f,0f,end*.51f),Pair=side*end>0 ? 0 : 1});
         }
 
+        var telegraph = nose.gameObject.AddComponent<LineRenderer>();
+        telegraph.sharedMaterial = art.Tracer;
+        telegraph.startWidth = 0.014f;
+        telegraph.endWidth = 0.004f;
+        telegraph.startColor = new Color(1f, 0.16f, 0.34f, 0.92f);
+        telegraph.endColor = new Color(1f, 0.16f, 0.34f, 0.15f);
+        telegraph.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        telegraph.receiveShadows = false;
+        telegraph.enabled = false;
+
         var hound=root.AddComponent<HarborHound>();
-        hound.Configure(chassis,nose,mount,paint.ToArray(),legs.ToArray());
+        hound.Configure(chassis,nose,mount,paint.ToArray(),legs.ToArray(),telegraph);
         var audio=root.AddComponent<AudioSource>();
         audio.spatialBlend=1f;
         audio.minDistance=3.1f;

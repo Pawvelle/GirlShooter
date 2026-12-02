@@ -1,0 +1,984 @@
+#!/usr/bin/env python3
+"""Headless Blender 5.3 asset builder for GirlShooter AAA anime overhaul."""
+
+import math
+import os
+import bpy
+import bmesh
+from mathutils import Vector, Euler, Matrix
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHINO_VRM = os.path.join(ROOT, "Assets", "Characters", "Shino", "Shino.vrm")
+VESPER_GLB = os.path.join(ROOT, "Assets", "Characters", "Vesper", "VesperOutfit.glb")
+WEAPONS_DIR = os.path.join(ROOT, "Assets", "Env", "Harbor", "Weapons")
+MESHES_DIR = os.path.join(ROOT, "Assets", "Env", "Harbor", "Meshes")
+
+os.makedirs(os.path.dirname(VESPER_GLB), exist_ok=True)
+os.makedirs(WEAPONS_DIR, exist_ok=True)
+os.makedirs(MESHES_DIR, exist_ok=True)
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def make_mat(name, base_color, metallic=0.0, roughness=0.5, emission=None, emission_strength=1.0):
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = base_color
+        bsdf.inputs["Metallic"].default_value = metallic
+        bsdf.inputs["Roughness"].default_value = roughness
+        if emission is not None:
+            if "Emission Color" in bsdf.inputs:
+                bsdf.inputs["Emission Color"].default_value = emission
+                bsdf.inputs["Emission Strength"].default_value = emission_strength
+            elif "Emission" in bsdf.inputs:
+                bsdf.inputs["Emission"].default_value = emission
+    return mat
+
+
+def set_smooth(obj, angle_deg=38.0):
+    if obj.type != "MESH":
+        return
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.shade_smooth()
+
+
+def auto_uv(obj):
+    if obj.type != "MESH" or len(obj.data.polygons) == 0:
+        return
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.01)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def add_bevel(obj, width=0.004, segments=2):
+    mod = obj.modifiers.new(name="Bevel", type="BEVEL")
+    mod.width = width
+    mod.segments = segments
+    mod.limit_method = "ANGLE"
+    mod.angle_limit = math.radians(32.0)
+    return mod
+
+
+def apply_all_modifiers(obj):
+    bpy.context.view_layer.objects.active = obj
+    for mod in list(obj.modifiers):
+        if mod.type == "ARMATURE":
+            continue
+        try:
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        except Exception:
+            pass
+
+
+def add_box(name, center, size, mat, rot=(0, 0, 0), bevel=0.003, segments=2):
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=center, rotation=rot)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if mat:
+        obj.data.materials.append(mat)
+    if bevel > 0:
+        add_bevel(obj, bevel, segments)
+        apply_all_modifiers(obj)
+    set_smooth(obj)
+    return obj
+
+
+def add_cyl(name, center, radius, depth, mat, rot=(0, 0, 0), verts=24, bevel=0.002, end_fill_type="NGON", solidify=0.0):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=center, rotation=rot,
+                                        end_fill_type=end_fill_type)
+    obj = bpy.context.active_object
+    obj.name = name
+    if mat:
+        obj.data.materials.append(mat)
+    if solidify > 0:
+        sol = obj.modifiers.new("Solidify", "SOLIDIFY")
+        sol.thickness = solidify
+        sol.offset = 1.0
+        apply_all_modifiers(obj)
+    if bevel > 0 and end_fill_type != "NOTHING":
+        add_bevel(obj, bevel, 2)
+        apply_all_modifiers(obj)
+    set_smooth(obj)
+    return obj
+
+
+def cylindrical_uv(obj, z_scale=1.4):
+    if obj.type != "MESH" or len(obj.data.polygons) == 0:
+        return
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")
+    uv_layer = obj.data.uv_layers.active.data
+    verts = obj.data.vertices
+    for poly in obj.data.polygons:
+        angles = []
+        for li in poly.loop_indices:
+            co = verts[obj.data.loops[li].vertex_index].co
+            ang = math.atan2(co.y, co.x) / (2.0 * math.pi) + 0.5
+            angles.append(ang)
+        # Prevent seam wrap stretching across 0/1 boundary
+        span = max(angles) - min(angles)
+        for li, ang in zip(poly.loop_indices, angles):
+            co = verts[obj.data.loops[li].vertex_index].co
+            u = ang + 1.0 if (span > 0.5 and ang < 0.5) else ang
+            uv_layer[li].uv = (u, co.z * z_scale)
+
+
+def planar_uv(obj, scale_x=2.0, scale_z=1.4):
+    if obj.type != "MESH" or len(obj.data.polygons) == 0:
+        return
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")
+    uv_layer = obj.data.uv_layers.active.data
+    verts = obj.data.vertices
+    for poly in obj.data.polygons:
+        for li in poly.loop_indices:
+            co = verts[obj.data.loops[li].vertex_index].co
+            uv_layer[li].uv = (co.x * scale_x + 0.5, co.z * scale_z)
+
+
+def join_objects(objs, name, skip_uv_mats=None, run_auto_uv=True):
+    objs = [o for o in objs if o is not None]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    res = bpy.context.active_object
+    res.name = name
+    if skip_uv_mats:
+        # Preserve planar 0..1 UVs on display quads; smart-project only non-display faces
+        if not res.data.uv_layers:
+            res.data.uv_layers.new(name="UVMap")
+        skip_idxs = {i for i, m in enumerate(res.data.materials) if m and m.name in skip_uv_mats}
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="DESELECT")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        for poly in res.data.polygons:
+            poly.select = poly.material_index not in skip_idxs
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.01)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    elif run_auto_uv:
+        auto_uv(res)
+    set_smooth(res)
+    return res
+
+
+def loft_rings(name, rings, mat, closed_loop=True, cap_ends=False, material_per_ring=None, materials=None):
+    """Build a smooth quad mesh from a list of rings; each ring is a list of Vector."""
+    mesh = bpy.data.meshes.new(name + "_mesh")
+    bm = bmesh.new()
+    n_rings = len(rings)
+    n_pts = len(rings[0])
+    verts = [[bm.verts.new(p) for p in ring] for ring in rings]
+    for r in range(n_rings - 1):
+        count = n_pts if closed_loop else n_pts - 1
+        for i in range(count):
+            ni = (i + 1) % n_pts
+            f = bm.faces.new((verts[r][i], verts[r][ni], verts[r + 1][ni], verts[r + 1][i]))
+            if material_per_ring is not None:
+                f.material_index = material_per_ring[r]
+    if cap_ends and closed_loop:
+        bm.faces.new(list(reversed(verts[0])))
+        bm.faces.new(verts[-1])
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if materials:
+        for m in materials:
+            obj.data.materials.append(m)
+    elif mat:
+        obj.data.materials.append(mat)
+    auto_uv(obj)
+    set_smooth(obj)
+    return obj
+
+
+# ==============================================================================
+# PART A: VESPER ONEE-SAN TACTICAL TECHWEAR OUTFIT (SKINNED TO SHINO ARMATURE)
+# ==============================================================================
+def extract_skin_reference(body_obj):
+    """Duplicate Body mesh keeping ONLY slot 0 (pure skin polygons)."""
+    bpy.ops.object.select_all(action="DESELECT")
+    body_obj.select_set(True)
+    bpy.context.view_layer.objects.active = body_obj
+    bpy.ops.object.duplicate()
+    skin = bpy.context.active_object
+    skin.name = "SkinRef"
+
+    bpy.ops.object.mode_set(mode="EDIT")
+    bm = bmesh.from_edit_mesh(skin.data)
+    to_del = [f for f in bm.faces if f.material_index != 0]
+    bmesh.ops.delete(bm, geom=to_del, context="FACES")
+    bmesh.update_edit_mesh(skin.data)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Clean orphan materials & keep clean vertices
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.delete_loose()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return skin
+
+
+def extract_shell_from_skin(skin_obj, name, keep_face_fn, offset, mat, solidify=0.003, subdiv=1, smooth_iters=3):
+    """Duplicate faces from SkinRef matching keep_face_fn(center), inflate outward, solidify, subdivide."""
+    bpy.ops.object.select_all(action="DESELECT")
+    skin_obj.select_set(True)
+    bpy.context.view_layer.objects.active = skin_obj
+    bpy.ops.object.duplicate()
+    obj = bpy.context.active_object
+    obj.name = name
+
+    # Clear modifiers before editing
+    obj.modifiers.clear()
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+    bpy.ops.object.mode_set(mode="EDIT")
+    bm = bmesh.from_edit_mesh(obj.data)
+    to_del = [f for f in bm.faces if not keep_face_fn(f.calc_center_median())]
+    bmesh.ops.delete(bm, geom=to_del, context="FACES")
+    bmesh.update_edit_mesh(obj.data)
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.delete_loose()
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    if len(obj.data.polygons) == 0:
+        raise RuntimeError(f"Empty shell for {name}")
+
+    for f in obj.data.polygons:
+        f.material_index = 0
+
+    # Smooth & push outward along normals cleanly
+    if smooth_iters > 0:
+        smod = obj.modifiers.new("Smooth", "SMOOTH")
+        smod.factor = 0.45
+        smod.iterations = smooth_iters
+    dmod = obj.modifiers.new("Displace", "DISPLACE")
+    dmod.strength = offset
+    dmod.mid_level = 0.0
+    if solidify > 0:
+        sol = obj.modifiers.new("Solidify", "SOLIDIFY")
+        sol.thickness = solidify
+        sol.offset = 1.0
+        sol.use_rim = True
+    if subdiv > 0:
+        sub = obj.modifiers.new("Subsurf", "SUBSURF")
+        sub.levels = subdiv
+        sub.render_levels = subdiv
+    apply_all_modifiers(obj)
+    auto_uv(obj)
+    set_smooth(obj)
+    return obj
+
+
+def transfer_weights_and_bind(obj, skin_obj, armature_obj):
+    obj.vertex_groups.clear()
+    for vg in skin_obj.vertex_groups:
+        obj.vertex_groups.new(name=vg.name)
+
+    dt = obj.modifiers.new("TransferWeights", "DATA_TRANSFER")
+    dt.object = skin_obj
+    dt.use_vert_data = True
+    dt.data_types_verts = {"VGROUP_WEIGHTS"}
+    dt.vert_mapping = "POLYINTERP_NEAREST"
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=dt.name)
+
+    # Normalize and cap to 4 bone influences per vertex for Unity SkinnedMeshRenderer
+    bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
+    bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
+    bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    obj.parent = armature_obj
+    arm_mod = obj.modifiers.new("Armature", "ARMATURE")
+    arm_mod.object = armature_obj
+
+
+def build_vesper_outfit():
+    reset_scene()
+    bpy.ops.import_scene.gltf(filepath=SHINO_VRM)
+
+    armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    body = bpy.data.objects["Body"]
+    skin = extract_skin_reference(body)
+
+    # Materials mapped cleanly to Unity AnimeHero presets
+    mat_bodysuit = make_mat("Mat_Bodysuit", (0.065, 0.082, 0.145, 1.0), metallic=0.06, roughness=0.42)
+    mat_coat = make_mat("Mat_CoatOuter", (0.095, 0.125, 0.235, 1.0), metallic=0.10, roughness=0.38)
+    mat_trim = make_mat("Mat_CoatTrim", (0.76, 0.80, 0.88, 1.0), metallic=0.72, roughness=0.28)
+    mat_leather = make_mat("Mat_Leather", (0.045, 0.048, 0.065, 1.0), metallic=0.14, roughness=0.28)
+    mat_crimson = make_mat("Mat_CrimsonAccent", (0.72, 0.10, 0.18, 1.0), metallic=0.18, roughness=0.32)
+
+    # 1) Sleek Midnight-Navy Tactical Bodysuit + Precision-Measured Fitted Combat Shorts (seamless waist-to-thigh curve)
+    def keep_bodysuit(c):
+        if c.z < 0.835 or c.z > 1.395:
+            return False
+        if abs(c.x) > 0.155 and c.z < 1.24:
+            return False
+        if abs(c.x) > 0.165:
+            return False
+        if c.y > 0.032 and 1.275 < c.z < 1.320 and abs(c.x) < 0.032:
+            return False
+        return True
+
+    bodysuit = extract_shell_from_skin(skin, "Vesper_Bodysuit", keep_bodysuit, 0.0032, mat_bodysuit,
+                                       solidify=0.0024, subdiv=1, smooth_iters=4)
+    collar_base = extract_shell_from_skin(
+        skin, "CollarBase",
+        lambda c: 1.354 <= c.z <= 1.388 and abs(c.x) <= 0.075,
+        0.0046, mat_leather, solidify=0.0020, subdiv=1, smooth_iters=3
+    )
+    collar_crimson = extract_shell_from_skin(
+        skin, "CollarCrimson",
+        lambda c: 1.368 <= c.z <= 1.404 and abs(c.x) <= 0.072,
+        0.0056, mat_crimson, solidify=0.0020, subdiv=1, smooth_iters=3
+    )
+    back_piping = extract_shell_from_skin(
+        skin, "BackSpinePiping",
+        lambda c: (1.07 <= c.z <= 1.33) and (abs(c.x) <= 0.036) and (c.y < -0.02),
+        0.0052, mat_leather, solidify=0.0020, subdiv=1, smooth_iters=3
+    )
+    back_crimson = extract_shell_from_skin(
+        skin, "BackSpineCrimson",
+        lambda c: (1.17 <= c.z <= 1.31) and (abs(c.x) <= 0.026) and (c.y < -0.02),
+        0.0068, mat_crimson, solidify=0.0020, subdiv=1, smooth_iters=3
+    )
+    bodysuit_parts = [bodysuit, collar_base, collar_crimson, back_piping, back_crimson]
+
+    # Fitted tailored shorts cuffs with crisp straight hems (subsurf smooth silhouette)
+    skin_verts = [v.co for v in skin.data.vertices]
+    for side in (-1, 1):
+        z_levels = [0.862, 0.834, 0.805, 0.774, 0.754]
+        n_seg = 28
+        rings = []
+        mats_ring = []
+        for r_idx, zl in enumerate(z_levels):
+            band = [co for co in skin_verts if abs(co.z - zl) < 0.025 and side * co.x > 0.012]
+            cx = sum(co.x for co in band) / len(band)
+            cy = sum(co.y for co in band) / len(band)
+            offset = 0.0018 if r_idx == 0 else 0.0024
+            rx = max(abs(co.x - cx) for co in band) + offset
+            ry = max(abs(co.y - cy) for co in band) + offset
+            ring = []
+            for s in range(n_seg):
+                ang = s * (2.0 * math.pi / n_seg)
+                ring.append(Vector((cx + math.cos(ang) * rx, cy + math.sin(ang) * ry, zl)))
+            rings.append(ring)
+            if r_idx < len(z_levels) - 1:
+                mats_ring.append(1 if r_idx == len(z_levels) - 2 else 0)
+        shorts_leg = loft_rings(f"ShortsLeg_{side}", rings, None, closed_loop=True, cap_ends=False,
+                                material_per_ring=mats_ring, materials=[mat_bodysuit, mat_leather])
+        sol = shorts_leg.modifiers.new("Solidify", "SOLIDIFY")
+        sol.thickness = 0.0018
+        sol.offset = 1.0
+        sub = shorts_leg.modifiers.new("Subsurf", "SUBSURF")
+        sub.levels = 1
+        sub.render_levels = 1
+        apply_all_modifiers(shorts_leg)
+        cylindrical_uv(shorts_leg)
+        set_smooth(shorts_leg)
+        bodysuit_parts.append(shorts_leg)
+
+    bodysuit = join_objects(bodysuit_parts, "Vesper_Bodysuit", run_auto_uv=False)
+
+    # 2) Sleek Cropped Tactical Jacket + Crimson Squad Arm Bands + Compact Hip Flaps (no knee coattails)
+    def keep_coat(c):
+        in_torso = (1.035 <= c.z <= 1.360) and (abs(c.x) <= 0.185)
+        if in_torso:
+            if c.y > 0.012 and abs(c.x) < 0.048 and c.z < 1.31:
+                return False
+            return True
+        in_sleeves = (1.165 <= c.z <= 1.40) and (0.145 <= abs(c.x) <= 0.445)
+        return in_sleeves
+
+    coat_core = extract_shell_from_skin(skin, "CoatCore", keep_coat, 0.0082, mat_coat,
+                                        solidify=0.0036, subdiv=1, smooth_iters=5)
+    coat_cuffs = extract_shell_from_skin(
+        skin, "CoatCuffs",
+        lambda c: (1.160 <= c.z <= 1.405) and (0.405 <= abs(c.x) <= 0.452),
+        0.0102, mat_trim, solidify=0.0028, subdiv=1, smooth_iters=3
+    )
+    arm_band_crimson = extract_shell_from_skin(
+        skin, "ArmBandCrimson",
+        lambda c: (1.225 <= c.z <= 1.355) and (0.205 <= abs(c.x) <= 0.275),
+        0.0108, mat_crimson, solidify=0.0028, subdiv=1, smooth_iters=3
+    )
+    coat_parts = [coat_core, coat_cuffs, arm_band_crimson]
+
+    # Compact contoured waist hip flaps (0.17m tailored tactical peplum, leaves legs/shorts clearly visible)
+    for side in (-1, 1):
+        length = 0.17
+        rings = []
+        mats_ring = []
+        n_rows = 8
+        n_cols = 10
+        for r in range(n_rows):
+            t = r / (n_rows - 1)
+            z = 1.045 - t * length
+            flare_back = -0.092 - 0.045 * (t ** 1.1)
+            inner_x = side * (0.045 + 0.025 * t)
+            outer_x = side * (0.142 + 0.032 * math.sin(t * math.pi * 0.72))
+            ring = []
+            for c in range(n_cols):
+                u = c / (n_cols - 1)
+                x = inner_x * (1.0 - u) + outer_x * u
+                side_curve = (1.0 - t * 0.45) * 0.055 * (u ** 1.45)
+                y = flare_back + side_curve
+                ring.append(Vector((x, y, z)))
+            rings.append(ring)
+            if r < n_rows - 1:
+                mats_ring.append(1 if r == n_rows - 2 else 0)
+        flap = loft_rings(f"HipFlap_{side}", rings, None, closed_loop=False, cap_ends=False,
+                          material_per_ring=mats_ring, materials=[mat_coat, mat_crimson])
+        sol = flap.modifiers.new("Solidify", "SOLIDIFY")
+        sol.thickness = 0.0038
+        sol.offset = 0.0
+        sub = flap.modifiers.new("Subsurf", "SUBSURF")
+        sub.levels = 1
+        sub.render_levels = 1
+        apply_all_modifiers(flap)
+        planar_uv(flap)
+        set_smooth(flap)
+        coat_parts.append(flap)
+
+    coat = join_objects(coat_parts, "Vesper_Coat", run_auto_uv=False)
+
+    # 3) Sleek Utility Belt, Holster Rig, Left-Thigh Crimson Tactical Band & Knee-High Boots
+    gear_parts = []
+    belt = extract_shell_from_skin(
+        skin, "WaistBelt",
+        lambda c: (0.955 <= c.z <= 0.998) and (abs(c.x) <= 0.175),
+        0.0118, mat_leather, solidify=0.0048, subdiv=1, smooth_iters=3
+    )
+    buckle = add_box("BeltBuckle", (0, 0.116, 0.976), (0.040, 0.012, 0.032), mat_trim, bevel=0.003)
+    buckle_core = add_box("BeltBuckleCrimson", (0, 0.121, 0.976), (0.020, 0.006, 0.014), mat_crimson, bevel=0.002)
+    gear_parts.extend([belt, buckle, buckle_core])
+
+    for side in (-1, 1):
+        pouch = add_box(f"HipPouch_{side}", (side * 0.102, -0.090, 0.955), (0.044, 0.020, 0.062), mat_leather,
+                        rot=(math.radians(8), 0, math.radians(-side * 18)), bevel=0.008, segments=4)
+        flap = add_cyl(f"PouchLatch_{side}", (side * 0.106, -0.098, 0.966), 0.008, 0.008, mat_crimson,
+                       rot=(math.radians(90), 0, 0), verts=14, bevel=0.002)
+        gear_parts.extend([pouch, flap])
+
+    thigh_strap_base = extract_shell_from_skin(
+        skin, "ThighStrapBase",
+        lambda c: (0.625 <= c.z <= 0.692) and (c.x > 0.01),
+        0.0065, mat_leather, solidify=0.0032, subdiv=1, smooth_iters=3
+    )
+    thigh_strap_crimson = extract_shell_from_skin(
+        skin, "ThighStrapCrimson",
+        lambda c: (0.640 <= c.z <= 0.680) and (c.x > 0.01),
+        0.0085, mat_crimson, solidify=0.0026, subdiv=1, smooth_iters=3
+    )
+    holster = add_box("ThighHolster", (0.132, -0.004, 0.658), (0.022, 0.048, 0.094), mat_leather,
+                      rot=(math.radians(4), math.radians(5), 0), bevel=0.008, segments=4)
+    holster_clip = add_cyl("HolsterClip", (0.142, 0.002, 0.674), 0.009, 0.010, mat_crimson,
+                           rot=(0, math.radians(90), 0), verts=14, bevel=0.002)
+    gear_parts.extend([thigh_strap_base, thigh_strap_crimson, holster, holster_clip])
+
+    # Sleek Knee-High Matte-Black Combat Boots + flush ankle strap hardware
+    boots_shell = extract_shell_from_skin(
+        skin, "BootsShell",
+        lambda c: c.z <= 0.448,
+        0.0050, mat_leather, solidify=0.0030, subdiv=1, smooth_iters=4
+    )
+    boot_cuffs = extract_shell_from_skin(
+        skin, "BootsCuff",
+        lambda c: 0.415 <= c.z <= 0.456,
+        0.0076, mat_leather, solidify=0.0024, subdiv=1, smooth_iters=3
+    )
+    boot_tab = extract_shell_from_skin(
+        skin, "BootsRedTab",
+        lambda c: (0.418 <= c.z <= 0.456) and (abs(c.x) > 0.052) and (c.y > 0.0),
+        0.0096, mat_crimson, solidify=0.0020, subdiv=1, smooth_iters=3
+    )
+    boot_ankle_strap = extract_shell_from_skin(
+        skin, "BootAnkleStrap",
+        lambda c: (0.135 <= c.z <= 0.215) and (abs(c.x) > 0.025),
+        0.0078, mat_trim, solidify=0.0020, subdiv=1, smooth_iters=3
+    )
+    gear_parts.extend([boots_shell, boot_cuffs, boot_tab, boot_ankle_strap])
+
+    gear_boots = join_objects(gear_parts, "Vesper_GearBoots")
+
+    # Transfer bone weights cleanly from SkinRef to all 3 garment meshes (no bulky skirt)
+    outfit_objs = [bodysuit, coat, gear_boots]
+    for o in outfit_objs:
+        transfer_weights_and_bind(o, skin, armature)
+
+    # Remove Shino's original meshes & helper objects so VesperOutfit.glb contains ONLY Armature + Outfit
+    for o in list(bpy.data.objects):
+        if o != armature and o not in outfit_objs:
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    bpy.ops.export_scene.gltf(
+        filepath=VESPER_GLB,
+        export_format="GLB",
+        export_yup=True,
+        export_apply=False,
+        export_skins=True,
+        export_animations=False,
+    )
+    print("Exported", VESPER_GLB)
+
+
+# ==============================================================================
+# PART B: AAA TACTICAL ASSAULT RIFLE (HBR-30X NOCTURNE)
+# ==============================================================================
+def build_rifle():
+    reset_scene()
+    m_dark = make_mat("Gun_Graphite", (0.09, 0.11, 0.15, 1.0), metallic=0.65, roughness=0.38)
+    m_steel = make_mat("Gun_Steel", (0.28, 0.33, 0.40, 1.0), metallic=0.85, roughness=0.28)
+    m_ivory = make_mat("Gun_Ivory", (0.76, 0.78, 0.83, 1.0), metallic=0.15, roughness=0.32)
+    m_gold = make_mat("Gun_GoldTrim", (0.82, 0.64, 0.38, 1.0), metallic=0.88, roughness=0.24)
+    m_cyan = make_mat("Gun_NeonCyan", (0.20, 0.92, 1.0, 1.0), metallic=0.1, roughness=0.15,
+                      emission=(0.25, 0.95, 1.0, 1.0), emission_strength=3.5)
+
+    # Note: In Blender +Y is forward (maps to Unity +Z), +Z is up (maps to Unity +Y).
+    parts = []
+    # Smoothly chamfered ergonomic anime receiver & fluted handguard (softer non-blocky bevels)
+    parts.append(add_box("UpperReceiver", (0, 0.06, 0.022), (0.048, 0.25, 0.044), m_ivory, bevel=0.009, segments=4))
+    parts.append(add_box("LowerReceiver", (0, 0.055, -0.015), (0.044, 0.23, 0.042), m_dark, bevel=0.008, segments=3))
+    parts.append(add_box("Handguard", (0, 0.28, 0.006), (0.046, 0.20, 0.054), m_dark, bevel=0.010, segments=4))
+    parts.append(add_box("HandguardSleeve", (0, 0.26, 0.020), (0.050, 0.16, 0.026), m_ivory, bevel=0.006, segments=3))
+    for i in range(5):
+        vy = 0.21 + i * 0.032
+        parts.append(add_box(f"Rail_{i}", (0, vy, 0.038), (0.028, 0.016, 0.008), m_steel, bevel=0.001))
+    for i in range(6):
+        ry = -0.03 + i * 0.032
+        parts.append(add_box(f"TopRail_{i}", (0, ry, 0.047), (0.028, 0.016, 0.007), m_dark, bevel=0.001))
+    # Glowing cyan side energy strips + laser module + rear holographic ammo counter
+    for side in (-1, 1):
+        parts.append(add_box(f"EnergyStrip_{side}", (side * 0.026, 0.24, 0.008), (0.004, 0.13, 0.007), m_cyan, bevel=0.001))
+    parts.append(add_box("LaserBox", (0.028, 0.34, 0.010), (0.016, 0.065, 0.020), m_dark, bevel=0.002))
+    parts.append(add_box("LaserEmitter", (0.028, 0.375, 0.010), (0.008, 0.006, 0.008), m_cyan, bevel=0.001))
+    parts.append(add_box("AmmoHudStrip", (0, -0.055, 0.046), (0.032, 0.005, 0.014), m_cyan, bevel=0.001))
+    # Barrel + beveled tactical suppressor/compensator
+    parts.append(add_cyl("Barrel", (0, 0.42, 0.010), 0.011, 0.12, m_steel, rot=(math.radians(90), 0, 0), bevel=0.001))
+    parts.append(add_cyl("MuzzleBrake", (0, 0.49, 0.010), 0.018, 0.085, m_dark, rot=(math.radians(90), 0, 0), bevel=0.003))
+    parts.append(add_cyl("MuzzleCollar", (0, 0.452, 0.010), 0.020, 0.014, m_gold, rot=(math.radians(90), 0, 0), bevel=0.001))
+
+    # Ergonomic pistol grip + trigger guard
+    parts.append(add_box("PistolGrip", (0, -0.032, -0.068), (0.030, 0.040, 0.098), m_dark,
+                         rot=(math.radians(-22), 0, 0), bevel=0.006, segments=2))
+    parts.append(add_box("TriggerGuard", (0, 0.020, -0.058), (0.018, 0.065, 0.008), m_steel, bevel=0.002))
+    # Angled tactical foregrip
+    parts.append(add_box("Foregrip", (0, 0.245, -0.056), (0.028, 0.034, 0.072), m_dark,
+                         rot=(math.radians(15), 0, 0), bevel=0.005))
+
+    # Skeletal stock + cheek rest + buttpad
+    parts.append(add_box("StockUpper", (0, -0.14, 0.014), (0.026, 0.17, 0.024), m_steel, bevel=0.003))
+    parts.append(add_box("StockLower", (0, -0.135, -0.022), (0.020, 0.15, 0.016), m_dark,
+                         rot=(math.radians(-12), 0, 0), bevel=0.002))
+    parts.append(add_box("CheekRest", (0, -0.145, 0.028), (0.036, 0.085, 0.020), m_ivory, bevel=0.005))
+    parts.append(add_box("ButtPad", (0, -0.228, -0.008), (0.034, 0.024, 0.095), m_dark, bevel=0.005))
+
+    # Holographic reflex sight
+    parts.append(add_box("SightBase", (0, 0.07, 0.056), (0.034, 0.074, 0.014), m_dark, bevel=0.002))
+    parts.append(add_box("SightHood", (0, 0.07, 0.078), (0.036, 0.058, 0.034), m_dark, bevel=0.003))
+    parts.append(add_box("SightGlass", (0, 0.07, 0.078), (0.026, 0.004, 0.022), m_cyan, bevel=0.0))
+
+    rifle_body = join_objects(parts, "RifleBody")
+
+    # Separate Magazine object for reload animation
+    mag_main = add_box("MagMain", (0, 0.105, -0.078), (0.028, 0.052, 0.105), m_dark,
+                       rot=(math.radians(12), 0, 0), bevel=0.004)
+    mag_pad = add_box("MagPad", (0, 0.117, -0.132), (0.032, 0.058, 0.014), m_gold,
+                      rot=(math.radians(12), 0, 0), bevel=0.002)
+    magazine = join_objects([mag_main, mag_pad], "Magazine")
+
+    out_path = os.path.join(WEAPONS_DIR, "HBR30X_Nocturne.glb")
+    bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_yup=True)
+    print("Exported", out_path)
+
+
+# ==============================================================================
+# PART C: ANIME NIGHT URBAN PROPS (STREET LAMP, VENDING, ARCH GATE, CANISTER, KIOSK, BARRIER)
+# ==============================================================================
+def export_prop(objs, filename):
+    path = os.path.join(MESHES_DIR, filename)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True)
+    print("Exported", path)
+
+
+def build_urban_props():
+    # 1) StreetLamp_Anime.glb (origin at base z=0, curved gooseneck pointing +X)
+    reset_scene()
+    m_pole = make_mat("Prop_DarkSteel", (0.14, 0.17, 0.24, 1.0), metallic=0.78, roughness=0.34)
+    m_trim = make_mat("Prop_SilverTrim", (0.58, 0.64, 0.74, 1.0), metallic=0.85, roughness=0.25)
+    m_bulb = make_mat("Prop_LampGlow", (1.0, 0.78, 0.45, 1.0), emission=(1.0, 0.80, 0.48, 1.0), emission_strength=3.6)
+    m_banner = make_mat("Prop_HoloBanner", (0.20, 0.85, 1.0, 1.0), emission=(0.20, 0.85, 1.0, 1.0), emission_strength=1.35)
+
+    p = []
+    p.append(add_cyl("PoleFoot", (0, 0, 0.08), 0.20, 0.16, m_pole, bevel=0.012))
+    p.append(add_cyl("PoleBase", (0, 0, 0.34), 0.135, 0.40, m_pole, bevel=0.015))
+    p.append(add_cyl("PoleBaseCollar", (0, 0, 0.56), 0.115, 0.06, m_trim, bevel=0.006))
+    p.append(add_cyl("PoleShaft", (0, 0, 2.40), 0.056, 3.70, m_pole, bevel=0.004))
+    p.append(add_cyl("PoleAccentRing", (0, 0, 3.18), 0.068, 0.06, m_bulb, bevel=0.003))
+    # Smooth curved gooseneck arm (7 lofted tubular segments from x=0,z=4.22 up & over to x=0.88,z=4.78)
+    neck_pts = [
+        (0.00, 0.0, 4.20), (0.04, 0.0, 4.46), (0.15, 0.0, 4.70),
+        (0.32, 0.0, 4.86), (0.54, 0.0, 4.92), (0.74, 0.0, 4.86), (0.88, 0.0, 4.74)
+    ]
+    for idx in range(len(neck_pts) - 1):
+        p0 = Vector(neck_pts[idx])
+        p1 = Vector(neck_pts[idx + 1])
+        mid = (p0 + p1) * 0.5
+        seg = p1 - p0
+        ang_y = math.atan2(seg.x, seg.z)
+        p.append(add_cyl(f"NeckSeg_{idx}", tuple(mid), 0.042, seg.length + 0.025, m_pole,
+                         rot=(0, ang_y, 0), verts=16, bevel=0.002))
+    # Luminaire head with cooling fins + recessed lens
+    p.append(add_box("LampHead", (0.94, 0, 4.68), (0.52, 0.28, 0.11), m_pole, rot=(0, math.radians(8), 0), bevel=0.014))
+    p.append(add_box("LampHood", (0.94, 0, 4.73), (0.42, 0.22, 0.04), m_trim, rot=(0, math.radians(8), 0), bevel=0.006))
+    p.append(add_box("LampLens", (0.94, 0, 4.615), (0.38, 0.19, 0.028), m_bulb, rot=(0, math.radians(8), 0), bevel=0.004))
+    # Bolted side banner frame + thin metallic spine + double-sided backlit graphic
+    p.append(add_box("BannerTopBar", (0.39, 0, 3.64), (0.68, 0.048, 0.045), m_trim, bevel=0.005))
+    p.append(add_box("BannerBotBar", (0.39, 0, 2.36), (0.68, 0.048, 0.045), m_trim, bevel=0.005))
+    p.append(add_box("BannerCorePlate", (0.39, 0, 3.00), (0.58, 0.014, 1.20), m_pole, bevel=0.003))
+    for offset_y, rot_z in ((-0.012, 0.0), (0.012, math.pi)):
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0.39, offset_y, 3.00), rotation=(math.radians(90), 0, rot_z))
+        banner = bpy.context.active_object
+        banner.name = f"BannerPanel_{offset_y}"
+        banner.scale = (0.54, 1.16, 1.0)
+        bpy.ops.object.transform_apply(scale=True)
+        banner.data.materials.append(m_banner)
+        p.append(banner)
+    join_objects(p, "StreetLamp_Anime", skip_uv_mats={"Prop_HoloBanner"})
+    export_prop(p, "StreetLamp_Anime.glb")
+
+    # 2) VendingMachine_Anime.glb (True 3D recessed showcase + 3 shelves + 18 3D drink cans + illuminated header)
+    reset_scene()
+    m_body = make_mat("Vending_Body", (0.14, 0.18, 0.28, 1.0), metallic=0.38, roughness=0.36)
+    m_dark = make_mat("Vending_Dark", (0.07, 0.08, 0.12, 1.0), metallic=0.45, roughness=0.45)
+    m_frame = make_mat("Vending_Trim", (0.56, 0.62, 0.72, 1.0), metallic=0.82, roughness=0.24)
+    m_header = make_mat("Vending_Header", (0.90, 0.94, 0.98, 1.0), emission=(0.85, 0.92, 0.98, 1.0), emission_strength=1.55)
+    m_neon = make_mat("Vending_Neon", (0.35, 0.88, 1.0, 1.0), emission=(0.35, 0.88, 1.0, 1.0), emission_strength=2.8)
+    m_can_a = make_mat("Vending_CanCyan", (0.20, 0.75, 0.92, 1.0), metallic=0.55, roughness=0.25)
+    m_can_b = make_mat("Vending_CanCoral", (0.86, 0.24, 0.34, 1.0), metallic=0.55, roughness=0.25)
+    m_can_c = make_mat("Vending_CanGold", (0.92, 0.68, 0.24, 1.0), metallic=0.65, roughness=0.22)
+
+    v = []
+    # Main rear body & lower dispense housing leaving true recessed upper alcove (z=0.86..1.66, y>0.04)
+    v.append(add_box("CabinetBack", (0, -0.14, 1.04), (1.10, 0.42, 2.04), m_body, bevel=0.042, segments=4))
+    v.append(add_box("LowerHousing", (0, 0.16, 0.45), (1.10, 0.36, 0.86), m_body, bevel=0.040, segments=4))
+    v.append(add_box("HeaderHousing", (0, 0.16, 1.86), (1.10, 0.36, 0.38), m_body, bevel=0.040, segments=4))
+    v.append(add_box("BaseSkid", (0, 0.0, 0.04), (1.14, 0.74, 0.08), m_frame, bevel=0.008))
+    v.append(add_box("SideTrimL", (-0.54, 0.01, 1.05), (0.045, 0.72, 2.02), m_frame, bevel=0.008))
+    v.append(add_box("SideTrimR", (0.54, 0.01, 1.05), (0.045, 0.72, 2.02), m_frame, bevel=0.008))
+    # Display inner backing + overhead Showcase LED tube
+    v.append(add_box("ShowcaseBack", (0, 0.075, 1.27), (0.98, 0.03, 0.78), m_dark, bevel=0.004))
+    v.append(add_box("ShowcaseLED", (0, 0.24, 1.64), (0.92, 0.04, 0.03), m_neon, bevel=0.004))
+    v.append(add_box("DispenseRecess", (0, 0.33, 0.28), (0.72, 0.05, 0.22), m_dark, bevel=0.006))
+    v.append(add_box("DispenseFlap", (0, 0.35, 0.31), (0.64, 0.02, 0.14), m_frame, bevel=0.004))
+    v.append(add_box("CoinModule", (0.36, 0.352, 0.70), (0.14, 0.03, 0.22), m_frame, bevel=0.005))
+    # 3 Physical shelves + 18 3D cans inside alcove
+    can_mats = [m_can_a, m_can_b, m_can_c]
+    for s_idx, sz in enumerate((0.92, 1.18, 1.44)):
+        v.append(add_box(f"Shelf_{s_idx}", (0, 0.19, sz), (0.96, 0.23, 0.022), m_frame, bevel=0.004))
+        for c_idx in range(6):
+            cx = -0.375 + c_idx * 0.15
+            cm = can_mats[(s_idx + c_idx) % 3]
+            v.append(add_cyl(f"Can_{s_idx}_{c_idx}", (cx, 0.21, sz + 0.075), 0.034, 0.125, cm, verts=16, bevel=0.004))
+            v.append(add_cyl(f"CanTop_{s_idx}_{c_idx}", (cx, 0.21, sz + 0.138), 0.031, 0.008, m_frame, verts=16, bevel=0.001))
+    # Aluminum perimeter bezel framing the recessed display window (without blocking cans)
+    v.append(add_box("BezelBot", (0, 0.335, 0.87), (1.00, 0.04, 0.04), m_frame, bevel=0.005))
+    v.append(add_box("BezelTop", (0, 0.335, 1.66), (1.00, 0.04, 0.04), m_frame, bevel=0.005))
+    # Illuminated upper header marquee panel facing +Y
+    v.append(add_box("HeaderBezel", (0, 0.34, 1.86), (1.00, 0.03, 0.30), m_frame, bevel=0.005))
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, 0.358, 1.86), rotation=(math.radians(-90), 0, math.radians(180)))
+    hdr = bpy.context.active_object
+    hdr.name = "HeaderPanel"
+    hdr.scale = (0.94, 0.25, 1.0)
+    bpy.ops.object.transform_apply(scale=True)
+    hdr.data.materials.append(m_header)
+    v.append(hdr)
+    join_objects(v, "VendingMachine_Anime", skip_uv_mats={"Vending_Header"})
+    export_prop(v, "VendingMachine_Anime.glb")
+
+    # 3) NeonArchGate.glb (Detailed harbor gantry with Warren lattice trusses, cross-braces & 4 overhead floodlights)
+    reset_scene()
+    m_steel = make_mat("Gate_Steel", (0.12, 0.14, 0.19, 1.0), metallic=0.74, roughness=0.40)
+    m_alloy = make_mat("Gate_Alloy", (0.44, 0.49, 0.56, 1.0), metallic=0.82, roughness=0.32)
+    m_cyan = make_mat("Gate_CyanNeon", (0.65, 0.86, 0.98, 1.0), emission=(0.65, 0.86, 0.98, 1.0), emission_strength=1.5)
+    m_pink = make_mat("Gate_MagentaNeon", (0.94, 0.62, 0.34, 1.0), emission=(0.94, 0.62, 0.34, 1.0), emission_strength=1.5)
+    m_board = make_mat("Gate_SignBoard", (0.9, 0.92, 0.95, 1.0), emission=(0.9, 0.92, 0.95, 1.0), emission_strength=1.0)
+
+    g = []
+    for side in (-1, 1):
+        lx = side * 5.85
+        g.append(add_box(f"Footing_{side}", (lx, 0, 0.45), (1.02, 1.10, 0.90), m_steel, bevel=0.03))
+        for fy in (-0.28, 0.28):
+            g.append(add_box(f"PillarCol_{side}_{fy}", (lx, fy, 3.85), (0.38, 0.18, 6.80), m_steel, bevel=0.015))
+        for h_idx in range(1, 6):
+            hz = 1.2 + h_idx * 1.05
+            g.append(add_box(f"PillarTie_{side}_{h_idx}", (lx, 0, hz), (0.42, 0.62, 0.10), m_alloy, bevel=0.008))
+            g.append(add_box(f"PillarX_{side}_{h_idx}", (lx, 0, hz - 0.50), (0.14, 0.68, 0.08), m_alloy,
+                             rot=(math.radians(52 if h_idx % 2 == 0 else -52), 0, 0), bevel=0.006))
+        g.append(add_box(f"PillarFlange_{side}", (lx - side * 0.24, 0, 3.85), (0.10, 0.72, 6.60), m_alloy, bevel=0.012))
+        g.append(add_box(f"PillarNeonCyan_{side}", (lx - side * 0.28, 0.37, 3.85), (0.055, 0.055, 5.80), m_cyan, bevel=0.006))
+        g.append(add_box(f"PillarNeonCyanB_{side}", (lx - side * 0.28, -0.37, 3.85), (0.055, 0.055, 5.80), m_cyan, bevel=0.006))
+        g.append(add_box(f"Brace_{side}", (side * 4.75, 0, 6.05), (2.40, 0.32, 0.30), m_alloy,
+                         rot=(0, math.radians(-side * 38), 0), bevel=0.015))
+    g.append(add_box("TopBeamLower", (0, 0, 6.85), (12.6, 0.75, 0.38), m_steel, bevel=0.02))
+    g.append(add_box("TopBeamUpper", (0, 0, 7.68), (12.9, 0.85, 0.34), m_steel, bevel=0.02))
+    for i in range(-5, 6):
+        g.append(add_box(f"TrussRib_{i}", (i * 1.05, 0, 7.26), (0.12, 0.56, 0.65), m_alloy, bevel=0.008))
+        if i < 5:
+            ang = 44 if i % 2 == 0 else -44
+            g.append(add_box(f"TrussDiag_{i}", (i * 1.05 + 0.525, 0, 7.26), (0.09, 0.42, 0.92), m_alloy,
+                             rot=(0, math.radians(ang), 0), bevel=0.006))
+    for fx in (-4.0, -1.8, 1.8, 4.0):
+        g.append(add_cyl(f"FloodCan_{fx}", (fx, -0.45, 6.55), 0.14, 0.32, m_steel,
+                         rot=(math.radians(38), 0, 0), verts=16, bevel=0.01))
+        g.append(add_cyl(f"FloodLens_{fx}", (fx, -0.54, 6.42), 0.11, 0.03, m_pink,
+                         rot=(math.radians(38), 0, 0), verts=16, bevel=0.003))
+    g.append(add_box("TopNeonMagenta", (0, -0.44, 7.68), (11.6, 0.06, 0.07), m_pink, bevel=0.006))
+    g.append(add_box("TopNeonMagentaF", (0, 0.44, 7.68), (11.6, 0.06, 0.07), m_pink, bevel=0.006))
+    g.append(add_box("LowerNeonCyan", (0, -0.39, 6.64), (11.2, 0.06, 0.06), m_cyan, bevel=0.006))
+    g.append(add_box("SignHousing", (0, 0, 6.18), (5.45, 0.34, 2.38), m_steel, bevel=0.02))
+    g.append(add_box("SignFrameRim", (0, 0, 6.18), (5.26, 0.36, 2.22), m_alloy, bevel=0.012))
+    for side_y, rot_z in ((-0.19, 0.0), (0.19, math.pi)):
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, side_y, 6.18), rotation=(math.radians(90), 0, rot_z))
+        face = bpy.context.active_object
+        face.name = f"SignFace_{side_y}"
+        face.scale = (5.05, 2.08, 1.0)
+        bpy.ops.object.transform_apply(scale=True)
+        face.data.materials.append(m_board)
+        g.append(face)
+    join_objects(g, "NeonArchGate", skip_uv_mats={"Gate_SignBoard"})
+    export_prop(g, "NeonArchGate.glb")
+
+    # 4) ExplosiveCanister.glb (height 1.18m, radius 0.33m, top roll cage + gauge + hazard bands)
+    reset_scene()
+    m_red = make_mat("Canister_Red", (0.78, 0.11, 0.16, 1.0), metallic=0.45, roughness=0.32)
+    m_dark = make_mat("Canister_Dark", (0.14, 0.16, 0.22, 1.0), metallic=0.75, roughness=0.35)
+    m_core = make_mat("Canister_GlowCore", (1.0, 0.38, 0.12, 1.0), emission=(1.0, 0.42, 0.12, 1.0), emission_strength=3.8)
+    m_brass = make_mat("Canister_Brass", (0.85, 0.65, 0.30, 1.0), metallic=0.80, roughness=0.25)
+
+    c = []
+    c.append(add_cyl("DrumBody", (0, 0, 0.54), 0.31, 1.02, m_red, verts=28, bevel=0.015))
+    c.append(add_cyl("BottomRim", (0, 0, 0.05), 0.335, 0.10, m_dark, verts=28, bevel=0.008))
+    c.append(add_cyl("LowRib", (0, 0, 0.34), 0.335, 0.06, m_dark, verts=28, bevel=0.006))
+    c.append(add_cyl("MidRib", (0, 0, 0.56), 0.338, 0.08, m_dark, verts=28, bevel=0.008))
+    c.append(add_cyl("GlowBand", (0, 0, 0.78), 0.328, 0.085, m_core, verts=28, bevel=0.004))
+    c.append(add_cyl("TopRim", (0, 0, 1.04), 0.335, 0.09, m_dark, verts=28, bevel=0.008))
+    c.append(add_cyl("ValveNeck", (0.0, 0.0, 1.11), 0.08, 0.08, m_brass, verts=16, bevel=0.004))
+    c.append(add_cyl("GaugeDial", (0.13, 0.0, 1.15), 0.048, 0.03, m_brass, rot=(math.radians(90), 0, 0), verts=16))
+    for i in range(4):
+        ang = i * (math.pi * 0.5)
+        c.append(add_cyl(f"CageStrut_{i}", (math.cos(ang) * 0.24, math.sin(ang) * 0.24, 1.14), 0.018, 0.16, m_dark, verts=10))
+    c.append(add_cyl("GuardRing", (0, 0, 1.21), 0.25, 0.032, m_dark, verts=24, end_fill_type="NOTHING", solidify=0.025))
+    join_objects(c, "ExplosiveCanister")
+    export_prop(c, "ExplosiveCanister.glb")
+
+    # 5) HoloKiosk.glb (Sculpted rounded anime harbor terminal — cylindrical stanchions + curved arch canopy)
+    reset_scene()
+    m_body = make_mat("Kiosk_Metal", (0.13, 0.16, 0.25, 1.0), metallic=0.72, roughness=0.32)
+    m_alloy = make_mat("Kiosk_Alloy", (0.45, 0.50, 0.58, 1.0), metallic=0.80, roughness=0.28)
+    m_holo = make_mat("Kiosk_Holo", (0.28, 0.92, 1.0, 1.0), emission=(0.28, 0.92, 1.0, 1.0), emission_strength=2.2)
+    m_trim = make_mat("Kiosk_Amber", (1.0, 0.62, 0.22, 1.0), emission=(1.0, 0.62, 0.22, 1.0), emission_strength=2.8)
+
+    k = []
+    ped = add_cyl("Pedestal", (0, 0, 0.11), 0.46, 0.22, m_body, verts=28, bevel=0.03)
+    ped.scale = (1.0, 0.58, 1.0)
+    bpy.ops.object.transform_apply(scale=True)
+    k.append(ped)
+    k.append(add_box("ConsoleDeck", (0, 0.15, 0.92), (0.72, 0.26, 0.10), m_alloy,
+                     rot=(math.radians(24), 0, 0), bevel=0.032, segments=4))
+    for side in (-1, 1):
+        k.append(add_cyl(f"Col_{side}", (side * 0.36, 0, 1.24), 0.068, 2.08, m_body, verts=20, bevel=0.015))
+        k.append(add_cyl(f"ColRing_{side}", (side * 0.36, 0, 0.95), 0.082, 0.06, m_alloy, verts=20, bevel=0.008))
+    k.append(add_box("CanopyArch", (0, 0.05, 2.33), (0.94, 0.46, 0.14), m_body,
+                     rot=(math.radians(8), 0, 0), bevel=0.055, segments=4))
+    k.append(add_cyl("AmberAccent", (-0.43, 0, 1.35), 0.018, 1.56, m_trim, verts=12, bevel=0.004))
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, 0.02, 1.48), rotation=(math.radians(90), 0, 0))
+    holo_plane = bpy.context.active_object
+    holo_plane.name = "HoloScreen"
+    holo_plane.scale = (0.56, 1.32, 1.0)
+    bpy.ops.object.transform_apply(scale=True)
+    holo_plane.data.materials.append(m_holo)
+    k.append(holo_plane)
+    join_objects(k, "HoloKiosk", skip_uv_mats={"Kiosk_Holo"})
+    export_prop(k, "HoloKiosk.glb")
+
+    # 6) TacticalBarrier_Beveled.glb (Smoothed Jersey barrier + plump subsurf organic sandbags)
+    reset_scene()
+    m_conc = make_mat("Barrier_Armor", (0.28, 0.31, 0.36, 1.0), metallic=0.10, roughness=0.68)
+    m_steel = make_mat("Barrier_Steel", (0.14, 0.16, 0.21, 1.0), metallic=0.72, roughness=0.36)
+    m_bag = make_mat("Barrier_Sandbag", (0.32, 0.30, 0.25, 1.0), metallic=0.04, roughness=0.82)
+    m_glow = make_mat("Barrier_Light", (1.0, 0.68, 0.24, 1.0), emission=(1.0, 0.68, 0.24, 1.0), emission_strength=2.6)
+
+    b = []
+    jersey_profile = [
+        (-0.34, 0.00), (0.34, 0.00), (0.34, 0.14), (0.24, 0.34),
+        (0.13, 0.96), (-0.13, 0.96), (-0.24, 0.34), (-0.34, 0.14)
+    ]
+    rings = []
+    for rx in (-0.98, -0.78, 0.78, 0.98):
+        rings.append([Vector((rx, py, pz)) for (py, pz) in jersey_profile])
+    jersey = loft_rings("JerseyBody", rings, m_conc, closed_loop=True, cap_ends=True)
+    add_bevel(jersey, 0.028, 3)
+    apply_all_modifiers(jersey)
+    set_smooth(jersey)
+    b.append(jersey)
+    for side in (-1, 1):
+        b.append(add_box(f"EndCap_{side}", (side * 0.92, 0, 0.50), (0.16, 0.42, 0.88), m_steel, bevel=0.035, segments=4))
+        b.append(add_box(f"Marker_{side}", (0, side * 0.175, 0.78), (1.36, 0.025, 0.055), m_glow, bevel=0.008, segments=2))
+    for sx, sy, sz, rz in ((-0.52, -0.34, 0.09, 6), (0.05, -0.35, 0.09, -4), (0.58, -0.34, 0.09, 8), (-0.22, -0.31, 0.24, -5)):
+        sb = add_box(f"Sandbag_{sx}_{sz}", (sx, sy, sz), (0.56, 0.32, 0.17), m_bag,
+                     rot=(0, 0, math.radians(rz)), bevel=0.045, segments=2)
+        sub_sb = sb.modifiers.new("Subsurf", "SUBSURF")
+        sub_sb.levels = 2
+        sub_sb.render_levels = 2
+        apply_all_modifiers(sb)
+        set_smooth(sb)
+        b.append(sb)
+    join_objects(b, "TacticalBarrier_Beveled")
+    export_prop(b, "TacticalBarrier_Beveled.glb")
+
+    # 7) PatrolTruck_3D.glb (Sculpted curved anime tactical SUV/van body, cylindrical bullbar, arched fenders & 5-spoke wheels)
+    reset_scene()
+    m_truck = make_mat("Truck_Body", (0.16, 0.20, 0.28, 1.0), metallic=0.45, roughness=0.38)
+    m_cabin = make_mat("Truck_Trim", (0.08, 0.09, 0.13, 1.0), metallic=0.55, roughness=0.42)
+    m_glass = make_mat("Truck_Glass", (0.05, 0.08, 0.14, 1.0), metallic=0.88, roughness=0.12)
+    m_tire = make_mat("Truck_Tire", (0.04, 0.04, 0.05, 1.0), metallic=0.08, roughness=0.80)
+    m_rim = make_mat("Truck_Rim", (0.62, 0.66, 0.74, 1.0), metallic=0.85, roughness=0.25)
+    m_head = make_mat("Truck_Headlight", (1.0, 0.90, 0.72, 1.0), emission=(1.0, 0.90, 0.72, 1.0), emission_strength=3.4)
+    m_tail = make_mat("Truck_Taillight", (1.0, 0.22, 0.18, 1.0), emission=(1.0, 0.22, 0.18, 1.0), emission_strength=2.8)
+    m_bar_c = make_mat("Truck_LightbarCyan", (0.28, 0.90, 1.0, 1.0), emission=(0.28, 0.90, 1.0, 1.0), emission_strength=3.2)
+    m_bar_a = make_mat("Truck_LightbarAmber", (1.0, 0.65, 0.24, 1.0), emission=(1.0, 0.65, 0.24, 1.0), emission_strength=3.2)
+
+    t = []
+    # Smooth sculpted SUV hull lofted along Y (front nose +2.22 -> sloped hood -> windshield -> crowned cargo roof -> -2.26)
+    hull_stations = [
+        # (y, halfW_bot, halfW_belt, halfW_top, z_bot, z_belt, z_top)
+        (2.20, 0.80, 0.86, 0.74, 0.42, 0.86, 1.12),
+        (1.36, 0.92, 0.98, 0.88, 0.40, 1.16, 1.24),
+        (0.98, 0.94, 0.99, 0.82, 0.40, 1.22, 1.88),
+        (0.05, 0.95, 1.00, 0.84, 0.40, 1.24, 1.98),
+        (-1.10, 0.95, 1.00, 0.84, 0.40, 1.24, 1.98),
+        (-2.22, 0.88, 0.94, 0.78, 0.42, 1.20, 1.92),
+    ]
+    hull_rings = []
+    for y_s, wb, wm, wt, zb, zm, zt in hull_stations:
+        hull_rings.append([
+            Vector((-wb, y_s, zb)),
+            Vector((-wm, y_s, zm)),
+            Vector((-wt, y_s, zt)),
+            Vector((0.0, y_s, zt + 0.06)),
+            Vector((wt, y_s, zt)),
+            Vector((wm, y_s, zm)),
+            Vector((wb, y_s, zb)),
+            Vector((0.0, y_s, zb)),
+        ])
+    hull = loft_rings("TruckBodySculpted", hull_rings, m_truck, closed_loop=True, cap_ends=True)
+    sub_h = hull.modifiers.new("Subsurf", "SUBSURF")
+    sub_h.levels = 1
+    sub_h.render_levels = 1
+    apply_all_modifiers(hull)
+    set_smooth(hull)
+    t.append(hull)
+
+    # Rounded bumpers + cylindrical steel bullbar pipes
+    t.append(add_box("FrontBumper", (0, 2.24, 0.44), (1.88, 0.24, 0.24), m_cabin, bevel=0.065, segments=4))
+    t.append(add_box("RearBumper", (0, -2.28, 0.44), (1.88, 0.22, 0.22), m_cabin, bevel=0.065, segments=4))
+    t.append(add_cyl("BullBarTopPipe", (0, 2.38, 0.84), 0.028, 1.48, m_cabin, rot=(0, math.radians(90), 0), verts=16))
+    t.append(add_cyl("BullBarMidPipe", (0, 2.38, 0.64), 0.024, 1.48, m_cabin, rot=(0, math.radians(90), 0), verts=16))
+    for bx in (-0.42, 0.42):
+        t.append(add_cyl(f"BullBarPost_{bx}", (bx, 2.35, 0.66), 0.026, 0.46, m_cabin, verts=16))
+    # Windshield & side windows (flush beveled inserts)
+    t.append(add_box("Grille", (0, 2.22, 0.88), (1.28, 0.08, 0.30), m_cabin, bevel=0.025, segments=3))
+    t.append(add_box("Windshield", (0, 1.15, 1.56), (1.52, 0.08, 0.56), m_glass, rot=(math.radians(-30), 0, 0), bevel=0.02, segments=3))
+    t.append(add_box("SideGlassF", (0, 0.58, 1.56), (1.88, 0.72, 0.42), m_glass, bevel=0.02, segments=3))
+    for px in (-0.82, 0.82):
+        t.append(add_box(f"DoorHandle_{px}", (px * 1.18, 0.52, 1.06), (0.04, 0.16, 0.045), m_cabin, bevel=0.015, segments=3))
+    # Sleek curved roof rails + teardrop beveled dual-color tactical lightbar
+    for rx in (-0.64, 0.64):
+        t.append(add_cyl(f"RoofRail_{rx}", (rx, -0.75, 2.02), 0.025, 2.20, m_cabin, rot=(math.radians(90), 0, 0), verts=14))
+    t.append(add_box("LightbarBase", (0, 0.58, 1.99), (1.16, 0.22, 0.045), m_cabin, bevel=0.018, segments=3))
+    t.append(add_box("LightbarGlowL", (-0.28, 0.58, 2.035), (0.50, 0.15, 0.052), m_bar_c, bevel=0.020, segments=4))
+    t.append(add_box("LightbarGlowR", (0.28, 0.58, 2.035), (0.50, 0.15, 0.052), m_bar_a, bevel=0.020, segments=4))
+    # Aerodynamic side mirrors, curved headlights, taillights
+    for sx in (-1, 1):
+        t.append(add_box(f"Mirror_{sx}", (sx * 1.02, 0.98, 1.38), (0.12, 0.16, 0.18), m_cabin, bevel=0.035, segments=3))
+        t.append(add_box(f"Headlight_{sx}", (sx * 0.68, 2.20, 0.94), (0.34, 0.08, 0.12), m_head, bevel=0.03, segments=3))
+        t.append(add_box(f"Taillight_{sx}", (sx * 0.78, -2.24, 0.96), (0.26, 0.08, 0.18), m_tail, bevel=0.03, segments=3))
+    # 4 recessed wheels + rims + arched flares
+    for wx in (-0.86, 0.86):
+        for wy in (1.42, -1.28):
+            t.append(add_cyl(f"Tire_{wx}_{wy}", (wx, wy, 0.39), 0.39, 0.28, m_tire,
+                             rot=(0, math.radians(90), 0), verts=28, bevel=0.04))
+            t.append(add_cyl(f"Rim_{wx}_{wy}", (wx + (0.04 if wx > 0 else -0.04), wy, 0.39), 0.23, 0.24, m_rim,
+                             rot=(0, math.radians(90), 0), verts=18, bevel=0.015))
+            t.append(add_cyl(f"ArchFlare_{wx}_{wy}", (wx * 1.05, wy, 0.44), 0.44, 0.14, m_cabin,
+                             rot=(0, math.radians(90), 0), verts=20, bevel=0.025))
+    join_objects(t, "PatrolTruck_3D")
+    export_prop(t, "PatrolTruck_3D.glb")
+
+    # 8) CargoContainer_3D.glb (Corrugated 3D ISO Container: 2.56m X, 6.00m Y, 2.56m Z)
+    reset_scene()
+    m_wall = make_mat("Container_Body", (0.18, 0.24, 0.35, 1.0), metallic=0.45, roughness=0.48)
+    m_rail = make_mat("Container_Rail", (0.11, 0.14, 0.20, 1.0), metallic=0.68, roughness=0.38)
+    m_latch = make_mat("Container_Latch", (0.64, 0.68, 0.74, 1.0), metallic=0.82, roughness=0.28)
+    m_plate = make_mat("Container_Plate", (0.86, 0.88, 0.92, 1.0), metallic=0.20, roughness=0.35)
+
+    c3 = []
+    c3.append(add_box("CoreBox", (0, 0, 1.28), (2.44, 5.88, 2.40), m_wall, bevel=0.015))
+    # Corner posts & top/bottom longitudinal heavy ISO frame rails
+    for sx in (-1.21, 1.21):
+        for sy in (-2.93, 2.93):
+            c3.append(add_box(f"CornerPost_{sx}_{sy}", (sx, sy, 1.28), (0.18, 0.18, 2.56), m_rail, bevel=0.015))
+        c3.append(add_box(f"TopRailX_{sx}", (sx, 0, 2.49), (0.16, 6.00, 0.16), m_rail, bevel=0.012))
+        c3.append(add_box(f"BotRailX_{sx}", (sx, 0, 0.08), (0.16, 6.00, 0.16), m_rail, bevel=0.012))
+    for sy in (-2.93, 2.93):
+        c3.append(add_box(f"TopRailY_{sy}", (0, sy, 2.49), (2.56, 0.16, 0.16), m_rail, bevel=0.012))
+        c3.append(add_box(f"BotRailY_{sy}", (0, sy, 0.08), (2.56, 0.16, 0.16), m_rail, bevel=0.012))
+    # 16 vertical corrugated ribs along side walls and roof ribs
+    for i in range(16):
+        ry = -2.62 + i * 0.35
+        c3.append(add_box(f"SideRib_{i}", (0, ry, 1.28), (2.56, 0.15, 2.24), m_wall, bevel=0.008))
+        c3.append(add_box(f"RoofRib_{i}", (0, ry, 2.50), (2.28, 0.16, 0.08), m_wall, bevel=0.006))
+    # Twin rear cargo door locking bars (cam rods)
+    for lx in (-0.64, -0.22, 0.22, 0.64):
+        c3.append(add_cyl(f"CamRod_{lx}", (lx, 2.98, 1.28), 0.024, 2.34, m_latch, verts=12))
+        c3.append(add_box(f"CamLatch_{lx}", (lx, 3.00, 0.65), (0.08, 0.04, 0.18), m_rail, bevel=0.006))
+    # Framed placard/stencil plates on both outer walls
+    for side_x, rot_z in ((-1.295, -math.pi * 0.5), (1.295, math.pi * 0.5)):
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(side_x, 0.0, 1.48), rotation=(math.radians(90), 0, rot_z))
+        plate = bpy.context.active_object
+        plate.name = f"ContainerPlate_{side_x}"
+        plate.scale = (2.60, 0.92, 1.0)
+        bpy.ops.object.transform_apply(scale=True)
+        plate.data.materials.append(m_plate)
+        c3.append(plate)
+    join_objects(c3, "CargoContainer_3D", skip_uv_mats={"Container_Plate"})
+    export_prop(c3, "CargoContainer_3D.glb")
+
+
+def main():
+    build_vesper_outfit()
+    build_rifle()
+    build_urban_props()
+    print("All Blender assets built cleanly.")
+
+
+if __name__ == "__main__":
+    main()

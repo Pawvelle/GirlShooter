@@ -11,11 +11,11 @@ public static partial class HarborStage
         void FreightShed()
         {
             var shed = NewGroup("Harbor customs shed", Root, Vector3.zero);
-            var painted = Material("Freight · enamel steel", "#434C4A", 0.42f, 0.28f, concrete, 1.7f);
-            var roof = Material("Freight · rolled steel", "#303C40", 0.48f, 0.3f, concrete, 2.2f);
-            var yellow = Material("Freight · safety ochre", "#B08245", 0.35f, 0.14f);
-            var orange = Glow("Freight · warning amber", "#FF9751", 2.7f);
-            var canvas = Material("Freight · cargo wrap", "#526461", 0.28f, 0f, concrete, 2.5f);
+            var painted = Material("Freight · enamel steel", "#2A3644", 0.46f, 0.36f, concrete, 1.7f, true);
+            var roof = Material("Freight · rolled steel", "#1C2432", 0.50f, 0.38f, concrete, 2.2f, true);
+            var yellow = Material("Freight · safety ochre", "#D48C46", 0.38f, 0.18f, null, 1f, true);
+            var orange = Glow("Freight · warning amber", "#FF8648", 3.1f);
+            var canvas = Material("Freight · cargo wrap", "#344656", 0.30f, 0f, concrete, 2.5f, true);
 
             for (int bay = 0; bay < 4; bay++)
             {
@@ -61,20 +61,17 @@ public static partial class HarborStage
                 if (bay != 3) WorkshopRoof(shed, z, bay, roof, painted);
             }
 
-            var signboard = NewGroup("Customs arrival board", shed, new Vector3(-.1f, 5.26f, -12.03f));
-            Box(signboard, "Backplate", Vector3.zero, new Vector3(5.68f,.61f,.116f), dark);
-            Box(signboard, "Amber end marker", new Vector3(-2.60f,0f,-.064f), new Vector3(.095f,.4f,.024f), orange);
-            Box(signboard, "Amber end marker", new Vector3(2.60f,0f,-.064f), new Vector3(.095f,.4f,.024f), orange);
-            Label(signboard, "CUSTOMS   /   PIER 04", new Vector3(0f,0f,-.078f), 0f, "#E5DCCA", .069f);
+            NeonBillboard(shed, "Customs arrival board", "Sign_CustomsPier04.png",
+                new Vector3(-0.1f, 5.42f, -5.35f), new Vector3(4.8f, 1.95f, 0.14f), Quaternion.identity, "#FFB868", 0.9f);
 
             ShedLight(shed, new Vector3(-4.36f,5.65f,-13.2f), new Vector3(.4f,.1f,-7.63f),
-                "#FFE5D1", 5.10f, 15.4f, 48f, amber);
+                "#FFC278", 4.8f, 18.0f, 48f, amber);
             ShedLight(shed, new Vector3(4.27f,5.62f,-5.45f), new Vector3(-2.75f,.11f,-1.1f),
-                "#FFE0C5", 4.9f, 13.6f, 49f, amber);
+                "#58D8FF", 4.4f, 17.0f, 52f, sign);
             ShedLight(shed, new Vector3(-3.87f,5.43f,1.79f), new Vector3(-.65f,.21f,6.52f),
-                "#C4E3F2", 3.8f, 12.0f, 56f, sign);
+                "#FFC278", 4.6f, 16.0f, 54f, amber);
             ShedLight(shed, new Vector3(3.5f,5.4f,8.56f), new Vector3(.4f,.12f,11.84f),
-                "#FFE1C7", 4.4f, 11.4f, 49f, amber);
+                "#58D8FF", 4.4f, 15.5f, 49f, sign);
 
             for (int side = -1; side <= 1; side += 2)
                 Box(shed, "Freight clearance line", new Vector3(side * 3.71f,.016f,-1.9f),

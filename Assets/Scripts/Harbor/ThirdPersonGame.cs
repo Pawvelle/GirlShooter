@@ -18,6 +18,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     sealed class Bot
     {
         public HarborFighter Fighter;
+        public HarborHound Hound;
         public int Waypoint;
         public float ThinkAt;
         public float FireAt;
@@ -27,6 +28,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         public int Cover = -1;
         public float PeekAt;
         public Vector3 Anchor;
+        public float DamagedUntil;
     }
 
     sealed class Projectile
@@ -38,26 +40,59 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         public LineRenderer Trail;
     }
 
+    struct DamagePopup
+    {
+        public Vector3 WorldPos;
+        public int Value;
+        public bool Crit;
+        public bool Blast;
+        public float SpawnTime;
+    }
+
     const int EnvironmentMask = 1 << 0;
     const int BallisticsMask = EnvironmentMask | (1 << 2);
-    const float BulletSpeed = 215f;
+    const float BulletSpeed = 225f;
     const float ZeroRange = 35f;
     const float BulletGravity = 19f;
+    const float TapWindow = .125f;
+    const int MaxDashCharges = 2;
+    const float DashRechargeDuration = 3.2f;
+    const float DashDuration = 0.28f;
+    const float DashSpeed = 12.6f;
+    const float SlideDuration = 0.52f;
+    const float SlideCooldown = 0.65f;
+    const float SlideStartSpeed = 9.4f;
+    const float SlideEndSpeed = 3.2f;
+
     readonly List<Bot> bots = new List<Bot>();
     readonly List<Projectile> projectiles = new List<Projectile>();
+    readonly List<DamagePopup> popups = new List<DamagePopup>();
     readonly RaycastHit[] hits = new RaycastHit[40];
-    CharacterController controller;
+
     Camera openingView;
+    CharacterController controller;
+    HarborGrade grade;
+    HarborExplosive[] canisters;
     Vector3 spawn;
     float spawnYaw;
     Phase phase;
     float yaw, pitch, fall, recoilPitch, recoilYaw, spread, hitFlash, damageFlash;
     float savedTimeScale = 1f;
-    bool aim, crouched, sprint, automatic = true;
-    float shoulder = 1f, aimBlend, sprintBlend, cameraBank, bufferedShotUntil;
+    bool aim, crouched, sprint, firingInput, automatic = true, wasGrounded = true;
+    float shoulder = 1f, aimBlend, sprintBlend, slideBlend, cameraBank, bufferedShotUntil;
     float pitchRecovery, yawRecovery;
-    const float TapWindow = .125f;
+    float dashCharges = MaxDashCharges;
+    float dashLeft;
+    Vector3 dashDir;
+    float slideLeft, slideCooldown;
+    float dyingTimer = -1f;
+    Vector3 slideDir;
+    int comboCount;
+    float comboUntil;
     Vector3 velocity;
+
+    bool IsSliding => slideLeft > 0f;
+    bool SlideReady => slideCooldown <= 0f;
 
     public void Configure(Camera camera, HarborFighter hero, HarborFighter rival, Transform[] routes,
         Transform[] cover, Transform[] spawns, Material tracer)
@@ -71,14 +106,19 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         tracerMaterial = tracer;
     }
 
+    void OnEnable() => HarborExplosive.Detonated += OnCanisterDetonated;
+    void OnDisable() => HarborExplosive.Detonated -= OnCanisterDetonated;
+
     void Awake()
     {
         controller = player.GetComponent<CharacterController>();
+        grade = view.GetComponent<HarborGrade>();
+        canisters = FindObjectsByType<HarborExplosive>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         spawn = player.transform.position;
         spawnYaw = player.transform.eulerAngles.y;
         yaw = spawnYaw;
         view.nearClipPlane = 0.025f;
-        view.fieldOfView = 62f;
+        view.fieldOfView = 58f;
         LookCamera(true);
         PrepareFeedback();
 
@@ -117,18 +157,42 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         if (phase == Phase.Pause) return;
 
         float dt = Time.deltaTime;
+        if (player.Health == 0)
+        {
+            float udt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            if (dyingTimer < 0f)
+            {
+                dyingTimer = 0f;
+                player.TriggerDeath();
+                firingInput = aim = sprint = crouched = false;
+                slideLeft = dashLeft = 0f;
+            }
+            dyingTimer += udt;
+            Time.timeScale = Mathf.Lerp(0.45f, 1f, Mathf.SmoothStep(0f, 1f, dyingTimer / 0.85f));
+            if (grade != null) grade.SetDeathEffect(Mathf.SmoothStep(0f, 1f, dyingTimer / 1.35f));
+            player.Pose(Vector3.zero, AimRotation(), false, false, udt, false, true, 0f, false, false);
+            LookCamera(false);
+            UpdateBots(dt);
+            TickProjectiles(dt);
+            if (dyingTimer >= 1.65f) SetPhase(Phase.Lose);
+            return;
+        }
+
         GetInput(dt);
         Move(dt);
-        player.Pose(velocity, AimRotation(), crouched, sprint, dt, aim);
+        player.Pose(velocity, AimRotation(), crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
         roundTime += dt;
-        shownHealth = Mathf.MoveTowards(shownHealth, player.Health / (float)player.MaxHealth, dt * .32f);
+        shownHealth = Mathf.MoveTowards(shownHealth, player.Health / (float)player.MaxHealth, dt * .35f);
+        if (comboCount > 0 && Time.time > comboUntil) comboCount = 0;
+        for (int i = popups.Count - 1; i >= 0; i--)
+            if (Time.time - popups[i].SpawnTime > 0.95f) popups.RemoveAt(i);
+
         LookCamera(false);
         UpdatePlayerFeedback(dt);
         FirePlayer();
         UpdateBots(dt);
         TickProjectiles(dt);
-        if (player.Health == 0) SetPhase(Phase.Lose);
-        else if (bots.Count == 0) SetPhase(Phase.Win);
+        if (bots.Count == 0) SetPhase(Phase.Win);
     }
 
     void Begin()
@@ -139,22 +203,37 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             Destroy(fighter.gameObject);
         }
         bots.Clear();
+        popups.Clear();
         foreach (var projectile in projectiles) Destroy(projectile.Trail.gameObject);
         projectiles.Clear();
+        if (canisters != null)
+            foreach (var c in canisters)
+                if (c != null) c.ResetCanister();
+
         controller.enabled = false;
         player.transform.SetPositionAndRotation(spawn, Quaternion.Euler(0f, spawnYaw, 0f));
-        controller.height = 1.64f;
-        controller.center = Vector3.up * 0.82f;
+        controller.height = 1.70f;
+        controller.center = Vector3.up * 0.85f;
         controller.enabled = true;
-        player.ResetLoadout(120);
+        player.ResetLoadout(150);
+
         yaw = spawnYaw;
         pitch = 0f;
         fall = recoilPitch = recoilYaw = spread = hitFlash = damageFlash = 0f;
         velocity = Vector3.zero;
-        aim = crouched = sprint = false;
+        aim = crouched = sprint = firingInput = false;
+        wasGrounded = true;
         automatic = true;
         shoulder = 1f;
-        aimBlend = sprintBlend = cameraBank = pitchRecovery = yawRecovery = 0f;
+        aimBlend = sprintBlend = slideBlend = cameraBank = pitchRecovery = yawRecovery = 0f;
+        dashCharges = MaxDashCharges;
+        dashLeft = 0f;
+        slideLeft = slideCooldown = 0f;
+        dyingTimer = -1f;
+        Time.timeScale = 1f;
+        if (grade != null) grade.SetDeathEffect(0f);
+        comboCount = 0;
+        comboUntil = 0f;
         roundTime = hitNoticeUntil = 0f;
         firedRounds = landedRounds = 0;
         shownHealth = 1f;
@@ -175,16 +254,30 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     void SetPhase(Phase next)
     {
         phase = next;
-        bool title = next == Phase.Title;
-        openingView.enabled = title;
-        view.enabled = !title;
-        if (title)
+        bool opening = next == Phase.Title;
+        view.enabled = !opening;
+        if (openingView != null) openingView.enabled = opening;
+        if (opening)
         {
             titleOpened = Time.unscaledTime;
+            titleElapsed = 0f;
+            titleLastTick = Time.unscaledTime;
             openingExitAt = -1f;
+            Time.timeScale = 1f;
+            if (grade != null) grade.SetDeathEffect(0f);
+            player.transform.SetPositionAndRotation(spawn, Quaternion.Euler(0f, spawnYaw, 0f));
         }
-        else if (phase == Phase.Win || phase == Phase.Lose)
+        else if (phase == Phase.Lose)
         {
+            Time.timeScale = 1f;
+            if (grade != null) grade.SetDeathEffect(1f);
+            foreach (var projectile in projectiles) Destroy(projectile.Trail.gameObject);
+            projectiles.Clear();
+        }
+        else if (phase == Phase.Win)
+        {
+            Time.timeScale = 1f;
+            if (grade != null) grade.SetDeathEffect(0f);
             foreach (var projectile in projectiles) Destroy(projectile.Trail.gameObject);
             projectiles.Clear();
         }
@@ -195,6 +288,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         {
             var agent = bot.Fighter.Agent;
             if (agent.enabled && agent.isOnNavMesh) agent.isStopped = !active;
+            if (!active && bot.Hound != null) bot.Hound.SetTelegraph(false, Vector3.zero);
         }
         SetSoundPhase(next);
         if (next == Phase.Pause)
@@ -223,45 +317,126 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         }
         if (!automatic && Input.GetMouseButtonDown(0))
             bufferedShotUntil = Time.time + TapWindow;
+        firingInput = automatic ? Input.GetMouseButton(0) : Time.time <= bufferedShotUntil;
+
         if (Input.GetKeyDown(KeyCode.Q)) shoulder = -shoulder;
+        slideCooldown = Mathf.Max(0f, slideCooldown - dt);
         if (Input.GetKeyDown(KeyCode.C))
         {
-            if (crouched)
+            bool fastEnough = sprint || Vector3.Dot(velocity, player.transform.forward) > 4.2f;
+            if (controller.isGrounded && slideLeft <= 0f && slideCooldown <= 0f && dashLeft <= 0f && fastEnough)
             {
-                var feet = player.transform.position;
-                if (!Physics.CheckCapsule(feet + Vector3.up * 0.92f, feet + Vector3.up * 1.36f, 0.24f,
-                        EnvironmentMask, QueryTriggerInteraction.Ignore))
-                    crouched = false;
+                slideLeft = SlideDuration;
+                slideCooldown = SlideCooldown;
+                crouched = false;
+                sprint = false;
+                Vector3 flatVel = Vector3.ProjectOnPlane(velocity, Vector3.up);
+                slideDir = flatVel.sqrMagnitude > 0.25f ? flatVel.normalized : player.transform.forward;
+                if (grade != null) grade.PulseDash(0.55f);
+                sound.Step(true);
             }
-            else crouched = true;
+            else if (slideLeft > 0f)
+            {
+                slideLeft = 0f;
+            }
         }
+
+        // Hold C to stay crouched in cover; releasing C stands back up cleanly when overhead is clear
+        if (slideLeft <= 0f && dashLeft <= 0f)
+        {
+            if (Input.GetKey(KeyCode.C))
+                crouched = true;
+            else if (crouched && CeilingClear())
+                crouched = false;
+        }
+
+        dashCharges = Mathf.Min(MaxDashCharges, dashCharges + dt / DashRechargeDuration);
+        if ((Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.F)) && dashLeft <= 0f && dashCharges >= 1f)
+        {
+            dashCharges -= 1f;
+            dashLeft = DashDuration;
+            slideLeft = 0f;
+            crouched = false;
+            float ix = Input.GetAxisRaw("Horizontal");
+            float iz = Input.GetAxisRaw("Vertical");
+            Vector3 local = new Vector3(ix, 0f, iz);
+            if (local.sqrMagnitude < 0.01f) local = Vector3.forward;
+            local.Normalize();
+            dashDir = player.transform.rotation * local;
+            player.TriggerDodge(local.x, local.z);
+            if (grade != null) grade.PulseDash(1f);
+            sound.Step(true);
+        }
+
         float sensitivity = (aim ? 1.18f : 2.15f) * mouseScale;
         yaw += Input.GetAxis("Mouse X") * sensitivity;
         pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * sensitivity, -68f, 62f);
-        recoilPitch = Mathf.SmoothDamp(recoilPitch, 0f, ref pitchRecovery, aim ? .121f : .138f,
+        recoilPitch = Mathf.SmoothDamp(recoilPitch, 0f, ref pitchRecovery, aim ? .115f : .135f,
             Mathf.Infinity, dt);
-        recoilYaw = Mathf.SmoothDamp(recoilYaw, 0f, ref yawRecovery, .145f, Mathf.Infinity, dt);
-        spread = Mathf.MoveTowards(spread, 0f, dt * 3.25f);
+        recoilYaw = Mathf.SmoothDamp(recoilYaw, 0f, ref yawRecovery, .14f, Mathf.Infinity, dt);
+        spread = Mathf.MoveTowards(spread, 0f, dt * 3.45f);
         hitFlash -= dt;
         damageFlash -= dt;
+    }
+
+    bool CeilingClear()
+    {
+        var feet = player.transform.position;
+        return !Physics.CheckCapsule(feet + Vector3.up * 0.92f, feet + Vector3.up * 1.42f, 0.24f,
+            EnvironmentMask, QueryTriggerInteraction.Ignore);
     }
 
     Quaternion AimRotation() => Quaternion.Euler(pitch - recoilPitch, yaw + recoilYaw, 0f);
 
     void Move(float dt)
     {
-        controller.height = crouched ? 1.2f : 1.64f;
+        controller.height = slideLeft > 0f ? 0.94f : crouched ? 1.24f : 1.70f;
         controller.center = Vector3.up * (controller.height * 0.5f);
         player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
         Vector3 wish = player.transform.rotation * Vector3.ClampMagnitude(
             new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical")), 1f);
         var grounded = controller.isGrounded;
-        sprint = !crouched && !aim && !player.Reloading && Input.GetKey(KeyCode.LeftShift) &&
-            Input.GetAxisRaw("Vertical") > 0f && !Input.GetMouseButton(0);
-        float speed = crouched ? 2.05f : aim ? 2.9f : sprint ? 6.6f : 4.65f;
-        velocity = Vector3.MoveTowards(velocity, wish * speed, dt * (grounded ? 24f : 7f));
+        if (!wasGrounded && grounded && fall < -3f)
+            player.NotifyLand(-fall);
+        wasGrounded = grounded;
+
+        // Shift + forward triggers sprint; firing smoothly switches to athletic combat run-and-gun!
+        sprint = slideLeft <= 0f && !crouched && !aim && !player.Reloading && Input.GetKey(KeyCode.LeftShift) &&
+            Input.GetAxisRaw("Vertical") > 0f;
+
+        if (dashLeft > 0f)
+        {
+            dashLeft = Mathf.Max(0f, dashLeft - dt);
+            velocity = dashDir * DashSpeed;
+        }
+        else if (slideLeft > 0f)
+        {
+            slideLeft = Mathf.Max(0f, slideLeft - dt);
+            float t = 1f - slideLeft / SlideDuration;
+            float spd = Mathf.Lerp(SlideStartSpeed, SlideEndSpeed, t * t);
+            velocity = slideDir * spd;
+            if (slideLeft <= 0f && (Input.GetKey(KeyCode.C) || !CeilingClear()))
+                crouched = true;
+        }
+        else
+        {
+            float speed = crouched ? 2.15f : aim ? 3.0f : (sprint ? (firingInput ? 5.65f : 6.85f) : 4.95f);
+            velocity = Vector3.MoveTowards(velocity, wish * speed, dt * (grounded ? 26f : 7.5f));
+        }
+
         if (grounded && fall < 0f) fall = -2f;
-        if (grounded && !crouched && Input.GetKeyDown(KeyCode.Space)) fall = 5.1f;
+        if (grounded && Input.GetKeyDown(KeyCode.Space))
+        {
+            if (slideLeft > 0f)
+            {
+                slideLeft = 0f;
+                fall = 5.6f;
+                velocity = slideDir * 6.8f;
+            }
+            else if (!crouched)
+                fall = 5.25f;
+        }
         fall -= 18f * dt;
         controller.Move((velocity + Vector3.up * fall) * dt);
     }
@@ -269,22 +444,28 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     void LookCamera(bool snap)
     {
         float dt = Time.deltaTime;
-        aimBlend = snap ? (aim ? 1f : 0f) : Mathf.MoveTowards(aimBlend, aim ? 1f : 0f, dt * (aim ? 7.8f : 6.3f));
-        sprintBlend = snap ? (sprint ? 1f : 0f) : Mathf.MoveTowards(sprintBlend, sprint ? 1f : 0f, dt * 5.5f);
+        aimBlend = snap ? (aim ? 1f : 0f) : Mathf.MoveTowards(aimBlend, aim ? 1f : 0f, dt * (aim ? 8.5f : 6.8f));
+        bool visualSprint = sprint && !firingInput;
+        sprintBlend = snap ? (visualSprint ? 1f : 0f) : Mathf.MoveTowards(sprintBlend, visualSprint ? 1f : 0f, dt * 6f);
+        slideBlend = snap ? (slideLeft > 0f ? 1f : 0f) : Mathf.MoveTowards(slideBlend, slideLeft > 0f ? 1f : 0f, dt * 9f);
+        float dashRatio = dashLeft > 0f ? 1f : 0f;
         float sight = Mathf.SmoothStep(0f, 1f, aimBlend);
         float strafe = Vector3.Dot(velocity, player.transform.right);
-        cameraBank = snap ? 0f : Mathf.Lerp(cameraBank, Mathf.Clamp(strafe * -.24f, -1.2f, 1.2f) * (1f - sight * .7f),
+        cameraBank = snap ? 0f : Mathf.Lerp(cameraBank, Mathf.Clamp(strafe * -.24f, -1.4f, 1.4f) * (1f - sight * .7f),
             1f - Mathf.Exp(-10f * dt));
-        var rotation = AimRotation() * Quaternion.Euler(0f, 0f, cameraBank);
-        Vector3 pivot = player.Eye - Vector3.up * .093f;
-        float offsetX = Mathf.Lerp(.78f, .60f, sight);
+        float dutch = cameraBank - 2.4f * shoulder * slideBlend;
+        var rotation = AimRotation() * Quaternion.Euler(0f, 0f, dutch);
+        Vector3 pivot = player.Eye - Vector3.up * (.09f + 0.22f * slideBlend);
+        float offsetX = Mathf.Lerp(.76f, .58f, sight);
+        float deathPull = dyingTimer >= 0f ? Mathf.Clamp01(dyingTimer / 1.2f) * 0.75f : 0f;
         Vector3 offset = rotation * new Vector3(offsetX * shoulder,
-            Mathf.Lerp(.24f, .106f, sight), Mathf.Lerp(-2.64f - .16f * sprintBlend, -1.59f, sight));
+            Mathf.Lerp(.24f, .105f, sight) + deathPull * 0.35f,
+            Mathf.Lerp(-2.62f - .18f * sprintBlend - .22f * dashRatio - .14f * slideBlend - deathPull, -1.56f, sight));
         if (Physics.SphereCast(pivot, .15f, offset.normalized, out var wall, offset.magnitude,
                 EnvironmentMask, QueryTriggerInteraction.Ignore))
             offset = offset.normalized * Mathf.Max(.11f, wall.distance - .07f);
         Vector3 position = pivot + offset + view.transform.up * cameraMotion;
-        float fov = Mathf.Lerp(57f + 8f * sprintBlend, 40f, sight);
+        float fov = Mathf.Lerp(57f + 7f * sprintBlend + 6f * dashRatio + 5.5f * slideBlend, 40f, sight);
         float blend = snap ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 23f);
         Vector3 smoothed = Vector3.Lerp(view.transform.position, position, blend);
         Vector3 pivotToCamera = smoothed - player.Eye;
@@ -302,28 +483,34 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         var fighter = Instantiate(opponent, marker.position, rotation, transform);
         fighter.name = "Kite-04 / " + (number + 1);
         fighter.ResetLoadout(90);
-        fighter.Agent.speed = 2.8f + number * .13f;
+        fighter.Agent.speed = 2.9f + number * .14f;
         if (number % 2 == 1) fighter.UseAlternatePalette();
-        bots.Add(new Bot { Fighter = fighter, Anchor = marker.position,
-            FireAt = Time.time + .9f + number * .23f, Waypoint = number * 2 });
+        bots.Add(new Bot
+        {
+            Fighter = fighter,
+            Hound = fighter.GetComponent<HarborHound>(),
+            Anchor = marker.position,
+            FireAt = Time.time + .95f + number * .25f,
+            Waypoint = number * 2
+        });
     }
 
-    float Cone => (aim ? 0.17f : 0.85f) * (crouched ? 0.65f : 1f)
-        + (aim ? 0.24f : 0.78f) * Mathf.Clamp01(velocity.magnitude / 4.65f) + spread;
+    float Cone => (aim ? 0.14f : 0.78f) * (crouched ? 0.65f : 1f)
+        + (aim ? 0.22f : 0.72f) * Mathf.Clamp01(velocity.magnitude / 5.2f) + spread;
 
     void FirePlayer()
     {
-        bool trigger = automatic ? Input.GetMouseButton(0) : Time.time <= bufferedShotUntil;
-        if (Input.GetKeyDown(KeyCode.R) || (trigger && player.Ammo == 0))
+        if (Input.GetKeyDown(KeyCode.R) || (firingInput && player.Ammo == 0))
         {
             if (player.StartReload()) bufferedShotUntil = -1f;
             return;
         }
-        if (!trigger || sprint || sprintBlend > .59f || muzzleBlocked || !player.TryFire()) return;
+        // Seamless run-and-gun: no longer blocked by sprint! Only muzzleBlocked or reloading prevents firing.
+        if (!firingInput || muzzleBlocked || !player.TryFire()) return;
 
         bufferedShotUntil = -1f;
         firedRounds++;
-        cameraMotion = aim ? .028f : .039f;
+        cameraMotion = aim ? .024f : .035f;
 
         var ray = view.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         Vector3 target = ray.GetPoint(ZeroRange);
@@ -331,11 +518,11 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             target = hit.point;
         Launch(player, target, Cone, true);
 
-        float stability = (aim ? 0.7f : 1f) * (crouched ? 0.68f : 1f);
-        spread = Mathf.Min(2.4f, spread + .34f * stability);
-        recoilPitch = Mathf.Min(7.2f, recoilPitch + Random.Range(1.22f, 1.68f) * stability);
+        float stability = (aim ? 0.68f : 1f) * (crouched ? 0.66f : 1f);
+        spread = Mathf.Min(2.3f, spread + .30f * stability);
+        recoilPitch = Mathf.Min(6.8f, recoilPitch + Random.Range(1.1f, 1.55f) * stability);
         pitchRecovery *= .35f;
-        recoilYaw += Random.Range(-.65f, .65f) * stability;
+        recoilYaw += Random.Range(-.58f, .58f) * stability;
         yawRecovery *= .55f;
     }
 
@@ -351,7 +538,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         Vector3 direction = target - origin;
         if (Vector3.Dot(direction, shooter.RifleRotation * Vector3.forward) < 0.08f)
             direction = shooter.RifleRotation * Vector3.forward * ZeroRange;
-        // A fixed zero angle gives the shot a small rise up close and drop at distance.
         direction = (direction.normalized + Vector3.up * (BulletGravity * ZeroRange / (2f * BulletSpeed * BulletSpeed))).normalized;
         Vector2 jitter = Random.insideUnitCircle * cone;
         var basis = Quaternion.LookRotation(direction);
@@ -359,17 +545,22 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
         var trace = new GameObject("Tracer").AddComponent<LineRenderer>();
         trace.sharedMaterial = tracerMaterial;
-        trace.startWidth = friendly ? .009f : .011f;
-        trace.endWidth = .0014f;
-        trace.enabled = friendly || Random.value < .47f;
+        trace.startWidth = friendly ? .012f : .013f;
+        trace.endWidth = .0016f;
+        trace.enabled = friendly || Random.value < .55f;
         trace.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         trace.receiveShadows = false;
-        trace.startColor = friendly ? new Color(1f, .84f, .59f, .91f) : new Color(1f, .55f, .35f, .69f);
-        trace.endColor = new Color(trace.startColor.r, trace.startColor.g, trace.startColor.b, 0.12f);
+        trace.startColor = friendly ? new Color(.40f, .95f, 1f, .95f) : new Color(1f, .24f, .46f, .88f);
+        trace.endColor = friendly ? new Color(1f, .86f, .50f, .18f) : new Color(1f, .52f, .25f, .14f);
         trace.SetPosition(0, origin);
         trace.SetPosition(1, origin);
-        projectiles.Add(new Projectile { Owner = shooter, Position = origin,
-            Velocity = direction * BulletSpeed, Trail = trace });
+        projectiles.Add(new Projectile
+        {
+            Owner = shooter,
+            Position = origin,
+            Velocity = direction * BulletSpeed,
+            Trail = trace
+        });
     }
 
     bool FirstHit(Vector3 from, Vector3 direction, float distance, HarborFighter owner, out RaycastHit first)
@@ -409,7 +600,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
                 continue;
             }
             shot.Trail.SetPosition(0, next);
-            shot.Trail.SetPosition(1, Vector3.MoveTowards(next, shot.Position, shot.Owner == player ? 1.58f : 1.18f));
+            shot.Trail.SetPosition(1, Vector3.MoveTowards(next, shot.Position, shot.Owner == player ? 1.75f : 1.25f));
             shot.Position = next;
             shot.Velocity += gravity * dt;
         }
@@ -423,13 +614,24 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     void Impact(Projectile shot, RaycastHit hit)
     {
+        var canister = hit.collider.GetComponentInParent<HarborExplosive>();
+        if (canister != null)
+        {
+            canister.ApplyHit(shot.Owner == player ? 25 : 10);
+            sound.Impact(hit.point, false);
+            ShowImpact(hit, false, true);
+            return;
+        }
+
         var target = hit.collider.GetComponentInParent<HarborFighter>();
         if (target != null)
         {
             bool friendly = shot.Owner == player;
             if ((target == player) == friendly) return;
+            if (target == player && dashLeft > 0f) return; // Evasive dash i-frames!
+
             bool headshot = target.IsHeadshot(hit.point);
-            int damage = friendly ? Mathf.RoundToInt(Mathf.Lerp(37f, 28f, (shot.Travel - 18f) / 70f)) : 12;
+            int damage = friendly ? Mathf.RoundToInt(Mathf.Lerp(38f, 29f, (shot.Travel - 18f) / 70f)) : 12;
             if (headshot) damage *= 2;
             bool down = target.Damage(damage);
             if (target == player)
@@ -437,14 +639,27 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             else
             {
                 landedRounds++;
-                hitFlash = down ? .32f : .21f;
-                hitNoticeUntil = Time.time + (down ? .66f : headshot ? .40f : .29f);
+                comboCount++;
+                comboUntil = Time.time + 4.2f;
+                hitFlash = down ? .34f : .22f;
+                hitNoticeUntil = Time.time + (down ? .68f : headshot ? .42f : .30f);
                 lastHeadshot = headshot;
                 lastKnockdown = down;
+                popups.Add(new DamagePopup
+                {
+                    WorldPos = hit.point + Vector3.up * 0.25f,
+                    Value = damage,
+                    Crit = headshot,
+                    Blast = false,
+                    SpawnTime = Time.time
+                });
+                var bot = bots.Find(b => b.Fighter == target);
+                if (bot != null) bot.DamagedUntil = Time.time + 3.2f;
                 sound.Confirm(headshot, down);
                 if (down)
                 {
-                    bots.RemoveAll(bot => bot.Fighter == target);
+                    if (bot?.Hound != null) bot.Hound.SetTelegraph(false, Vector3.zero);
+                    bots.RemoveAll(b => b.Fighter == target);
                     target.KnockDown(shot.Velocity.normalized);
                 }
             }
@@ -452,6 +667,50 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         bool metalTarget = target != null && target.IsMechanical;
         sound.Impact(hit.point, target != null && !metalTarget);
         ShowImpact(hit, target != null && !metalTarget, metalTarget);
+    }
+
+    void OnCanisterDetonated(HarborExplosive source, Vector3 center, float radius, int maxDamage)
+    {
+        if (phase != Phase.Play) return;
+        cameraMotion -= 0.08f;
+        sound.Impact(center, false);
+
+        for (int i = bots.Count - 1; i >= 0; i--)
+        {
+            var bot = bots[i];
+            float dist = Vector3.Distance(center, bot.Fighter.Chest);
+            if (dist > radius) continue;
+            int dmg = Mathf.RoundToInt(Mathf.Lerp(maxDamage, 25f, dist / radius));
+            bool down = bot.Fighter.Damage(dmg);
+            comboCount++;
+            comboUntil = Time.time + 4.2f;
+            bot.DamagedUntil = Time.time + 3.5f;
+            popups.Add(new DamagePopup
+            {
+                WorldPos = bot.Fighter.Chest + Vector3.up * 0.35f,
+                Value = dmg,
+                Crit = true,
+                Blast = true,
+                SpawnTime = Time.time
+            });
+            sound.Confirm(true, down);
+            if (down)
+            {
+                bot.Hound?.SetTelegraph(false, Vector3.zero);
+                bots.RemoveAt(i);
+                bot.Fighter.KnockDown((bot.Fighter.Chest - center).normalized);
+            }
+        }
+
+        if (canisters != null)
+        {
+            foreach (var other in canisters)
+            {
+                if (other == null || other == source || other.Exploded) continue;
+                if (Vector3.Distance(center, other.transform.position) <= radius * 0.85f)
+                    other.Detonate();
+            }
+        }
     }
 
     void UpdateBots(float dt)
@@ -518,6 +777,9 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             bool low = bot.Cover >= 0 && !agent.pathPending && agent.remainingDistance < 0.45f && !visible;
             fighter.Pose(agent.velocity, pose, low, false, dt, visible);
 
+            bool telegraphing = visible && now - bot.SeenAt >= 0.30f && bot.FireAt - now <= 0.36f && bot.FireAt > now;
+            bot.Hound?.SetTelegraph(telegraphing, player.Chest);
+
             if (fighter.Ammo == 0) fighter.StartReload();
             if (!visible || now - bot.SeenAt < .66f || now < bot.FireAt || !fighter.TryFire()) continue;
             Launch(fighter, player.Chest + velocity * (distance / BulletSpeed * .18f),
@@ -557,5 +819,4 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         bot.PeekAt = Time.time + 2.25f;
         agent.SetDestination(coverPoints[best].position);
     }
-
 }
