@@ -1,4 +1,4 @@
-# 港区夜巡 · Harbor Night Patrol
+# Harbor Night Patrol
 
 用 Unity `6000.6.10f1` 载入 `Assets/Scenes/Main.unity` 并进入 Play Mode。按 Enter 或点击英文标题卡进入射击场。四台 Kite-04 机械犬同时进场，全部击倒即可结束本轮，随时可以重新开始。
 
