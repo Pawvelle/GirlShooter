@@ -15,8 +15,49 @@ public static partial class HarborStage
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         string key = hero ? "Riko" : "Vivi";
         HideOriginalClothes(rig, key);
+        if (hero) RefitHeroFace(rig);
         var clothing = new PatrolUniform(rig, art, hero);
         clothing.Build(key);
+    }
+
+    static void RefitHeroFace(Animator rig)
+    {
+        foreach (var renderer in rig.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            var original = renderer.sharedMesh;
+            if (original == null || original.blendShapeCount == 0 ||
+                !Array.Exists(renderer.sharedMaterials, m => m != null && m.name.Contains("Face_00_SKIN")))
+                continue;
+
+            var mesh = Object.Instantiate(original);
+            var vertices = mesh.vertices;
+            Matrix4x4 toRig = rig.transform.worldToLocalMatrix * renderer.transform.localToWorldMatrix;
+            Matrix4x4 fromRig = toRig.inverse;
+            bool changed = false;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 point = toRig.MultiplyPoint3x4(vertices[i]);
+                float extra = Mathf.Abs(point.x) - .098f;
+                if (extra <= 0f) continue;
+                // Taper only the protruding ear vertices of this specific avatar. Face shapes and weights stay intact.
+                float compression = Mathf.SmoothStep(1f, .20f, extra / .048f);
+                point.x = Mathf.Sign(point.x) * (.098f + extra * compression);
+                point.y += .008f * Mathf.SmoothStep(0f, 1f, extra / .07f);
+                vertices[i] = fromRig.MultiplyPoint3x4(point);
+                changed = true;
+            }
+            if (!changed)
+            {
+                Object.DestroyImmediate(mesh);
+                return;
+            }
+
+            mesh.vertices = vertices;
+            mesh.RecalculateBounds();
+            mesh.name = "Harbor protagonist face";
+            renderer.sharedMesh = SaveUniformMesh(mesh, "Riko - tailored face");
+            return;
+        }
     }
 
     static void HideOriginalClothes(Animator rig, string key)
@@ -82,12 +123,13 @@ public static partial class HarborStage
         readonly List<Transform> bones = new List<Transform>();
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Vector2> uv = new List<Vector2>();
+        readonly List<Color> fabricOcclusion = new List<Color>();
         readonly List<BoneWeight> weights = new List<BoneWeight>();
         readonly List<List<int>> triangles = new List<List<int>>();
         readonly List<Material> materials = new List<Material>();
         readonly int hips, spine, chest, upperChest;
         const int Sides = 24;
-        int jacket, panel, lining, trousers, boot, sole, hardware, signal, stitch;
+        int jacket, panel, lining, trousers, boot, sole, hardware, signal, stitch, silk, edgeBinding, canvas, binding;
 
         public PatrolUniform(Animator rig, District art, bool hero)
         {
@@ -118,12 +160,15 @@ public static partial class HarborStage
             var material = art.Material((hero ? "Patrol " : "Rival ") + name, color, smooth, metal);
             if (cloth)
             {
+                material.shader = Shader.Find("GirlShooter/Tailored Fabric");
+                material.SetFloat("_Sheen", name.Contains("satin") ? .47f : name.Contains("leather") ? .16f : .28f);
                 var weave = FabricNormal();
                 material.SetTexture("_BumpMap", weave);
-                material.SetFloat("_BumpScale", 0.28f);
+                material.SetFloat("_BumpScale", name.Contains("leather") ? .20f : .37f);
                 material.mainTextureScale = Vector2.one;
-                material.SetTextureScale("_BumpMap", Vector2.one * 11f);
+                material.SetTextureScale("_BumpMap", Vector2.one * 6.5f);
                 material.EnableKeyword("_NORMALMAP");
+                EditorUtility.SetDirty(material);
             }
             materials.Add(material);
             triangles.Add(new List<int>());
@@ -158,15 +203,19 @@ public static partial class HarborStage
 
         public void Build(string key)
         {
-            jacket = Material("woven shell", hero ? "#2E566A" : "#875264", 0.33f);
-            panel = Material("shoulder panel", hero ? "#CFD8D2" : "#C8A879", 0.28f);
-            lining = Material("stretch lining", hero ? "#17242E" : "#282637", 0.19f);
-            trousers = Material("cargo twill", hero ? "#2C4759" : "#4B4C62", 0.23f);
+            jacket = Material("woven shell", hero ? "#526886" : "#824A62", .36f);
+            panel = Material("shoulder panel", hero ? "#BFC0C8" : "#B48F9C", .38f);
+            lining = Material("stretch lining", hero ? "#30364D" : "#452E43", .27f);
+            trousers = Material("cargo twill", hero ? "#354461" : "#3D304D", .30f);
             boot = Material("boot leather", hero ? "#24313A" : "#302932", 0.42f, 0.03f);
             sole = Material("rubber and webbing", "#18222B", 0.26f, cloth: false);
-            hardware = Material("anodized hardware", hero ? "#627D83" : "#7A6670", 0.47f, 0.5f, false);
-            signal = Material("identification orange", hero ? "#EE8A45" : "#7CD1C4", 0.36f, cloth: false);
-            stitch = Material("seams and zip tape", hero ? "#95AAA9" : "#CCAF9C", 0.33f, cloth: false);
+            hardware = Material("anodized hardware", hero ? "#8595A2" : "#AD879B", .58f, .48f, false);
+            signal = Material("identification orange", hero ? "#E9BE88" : "#DBA5AD", .40f, cloth: false);
+            stitch = Material("seams and zip tape", hero ? "#BDD0E5" : "#DDB5CA", .34f, cloth: false);
+            silk = Material("satin coat facings", hero ? "#849BBC" : "#A16791", .43f);
+            edgeBinding = Material("contrast satin piping", hero ? "#DFC093" : "#CB9BA7", .54f, .20f, false);
+            canvas = Material("reinforced sleeve canvas", hero ? "#5B7190" : "#734C67", .30f);
+            binding = Material("collar and harness webbing", hero ? "#3D4D66" : "#57384E", .25f);
 
             float scale = Mathf.Clamp(Position(upperChest).y / 1.319f, 0.76f, 1.1f);
             int neck = Bone(HumanBodyBones.Neck);
@@ -249,22 +298,13 @@ public static partial class HarborStage
             AddLeg(false, scale);
             AddLeg(true, scale);
 
-            float sideOfPack = hero ? .036f : -.036f;
-            Vector3 pack = Torso(.63f, -.134f) + Vector3.right * (sideOfPack * scale);
-            BevelBox(lining, pack, new Vector3(.205f, .232f, .074f) * scale, chest, Quaternion.Euler(6f, 0f, hero ? -7f : 10f));
-            BevelBox(panel, pack - forward * (.040f * scale), new Vector3(.151f, .171f, .024f) * scale, chest,
-                Quaternion.Euler(6f, 0f, hero ? -7f : 10f));
-            BevelBox(signal, pack - forward * (.056f * scale) - up * (.039f * scale),
-                new Vector3(.105f, .024f, .012f) * scale, chest, Quaternion.Euler(6f, 0f, hero ? -7f : 10f));
-            BevelBox(sole, pack + new Vector3(.105f, .08f, 0f) * scale, new Vector3(.037f,.153f,.054f) * scale,
-                upperChest, Quaternion.Euler(0f, 0f, -10f));
-            BevelBox(signal, pack + new Vector3(.059f, .147f, 0f) * scale, new Vector3(.022f, .06f, .039f) * scale,
-                upperChest, Quaternion.Euler(0f, 0f, -12f));
+            TailoredDetails(scale, chest, upperChest, Torso(.76f, -.087f));
 
             var mesh = new Mesh { name = key + " Patrol uniform", indexFormat = IndexFormat.UInt16,
                 subMeshCount = materials.Count };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uv);
+            mesh.SetColors(fabricOcclusion);
             mesh.bindposes = bones.ConvertAll(b => b.worldToLocalMatrix * root.localToWorldMatrix).ToArray();
             mesh.boneWeights = weights.ToArray();
             mesh.subMeshCount = materials.Count;
@@ -279,6 +319,133 @@ public static partial class HarborStage
             renderer.bones = bones.ToArray();
             renderer.rootBone = bones[hips];
             renderer.localBounds = new Bounds(new Vector3(0f, 0.7f, 0f), new Vector3(2.4f, 2.1f, 2.4f));
+        }
+
+        void TailoredDetails(float scale, int chestBone, int shoulderBone, Vector3 yoke)
+        {
+            Vector3 hip = Position(hips);
+            float shoulderY = Position(shoulderBone).y;
+            int L = Bone(HumanBodyBones.LeftUpperLeg);
+            int R = Bone(HumanBodyBones.RightUpperLeg);
+            foreach (int side in new[] { -1, 1 })
+            {
+                int thigh = Position(L).x * side > 0f ? L : R;
+                float length = hero == (side < 0) ? .38f : .29f;
+                MakeTail(side, hip, length * scale, scale, thigh);
+
+                Vector3 top = new Vector3(side * .10f, shoulderY + .019f, -.033f) * scale;
+                top.y = shoulderY + .019f * scale;
+                Vector3 lower = top + new Vector3(side * .043f, -.11f, -.073f) * scale;
+                ClothStrip(panel, top, lower, .036f * scale, .043f * scale, shoulderBone);
+                ClothStrip(edgeBinding, top + new Vector3(0f,.003f,-.005f)*scale,
+                    lower + new Vector3(0f,.002f,-.006f)*scale, .0035f * scale, .004f * scale, shoulderBone);
+
+                Vector3 lapel = new Vector3(side * .071f, shoulderY - .027f * scale, .067f * scale);
+                Vector3 lapelTip = lapel + new Vector3(-side * .041f, -.13f, .034f) * scale;
+                ClothStrip(silk, lapel, lapelTip, .041f * scale, .009f * scale, shoulderBone);
+                ClothStrip(stitch, lapel + new Vector3(side*.025f,0f,.005f)*scale,
+                    lapelTip + new Vector3(side*.005f,0f,.005f)*scale, .003f * scale, .002f * scale, shoulderBone);
+            }
+
+            Vector3 badge = yoke + new Vector3(0f, .008f, -.026f) * scale;
+            BevelBox(lining, badge, new Vector3(.118f,.108f,.038f)*scale, chestBone, Quaternion.Euler(2f,0f,45f));
+            BevelBox(edgeBinding, badge + Vector3.back * (.022f*scale), new Vector3(.085f,.085f,.012f)*scale,
+                chestBone, Quaternion.Euler(2f,0f,45f));
+            BevelBox(jacket, badge + Vector3.back * (.028f*scale), new Vector3(.066f,.066f,.010f)*scale,
+                chestBone, Quaternion.Euler(3f,0f,45f));
+            foreach (int line in new[] { -1, 1 })
+                BevelBox(panel, badge + new Vector3(line*.022f,0f,-.036f)*scale,
+                    new Vector3(.032f,.010f,.009f)*scale, chestBone, Quaternion.Euler(4f,0f,line*23f));
+            BevelBox(signal, badge + new Vector3(0f,.013f,-.039f)*scale,
+                new Vector3(.018f,.018f,.010f)*scale, chestBone, Quaternion.Euler(2f,0f,45f));
+
+            Vector3 pouch = hip + new Vector3((hero ? .102f : -.102f) * scale, -.025f*scale, -.106f*scale);
+            BevelBox(sole, pouch, new Vector3(.121f,.112f,.087f)*scale, hips, Quaternion.Euler(6f,0f,-13f));
+            BevelBox(silk, pouch + new Vector3(0f,.024f,-.04f)*scale, new Vector3(.107f,.048f,.020f)*scale,
+                hips, Quaternion.Euler(6f,0f,-13f));
+            BevelBox(signal, pouch + new Vector3(0f,.015f,-.053f)*scale, new Vector3(.023f,.029f,.011f)*scale,
+                hips, Quaternion.Euler(6f,0f,-13f));
+        }
+
+        void MakeTail(int side, Vector3 hip, float length, float scale, int thigh)
+        {
+            const int rows = 10;
+            const int columns = 8;
+            Vector3 At(float t, float u, float depth = 0f)
+            {
+                float flare = Mathf.Sin(t * Mathf.PI * .71f) * .053f;
+                float inner = .017f + t * .027f;
+                float outer = .143f + flare - t * t * .012f;
+                float x = Mathf.Lerp(inner, outer, u);
+                float hang = .032f * Mathf.Sin(u * Mathf.PI * .85f) * t * t;
+                float fold = .010f * Mathf.Sin(u * Mathf.PI * 3f) * t + .032f * u * u;
+                return hip + new Vector3(side * x * scale, .06f * scale - t * length - hang * scale,
+                    (-.103f - .082f * t + fold + depth) * scale);
+            }
+
+            for (int face = 0; face < 2; face++)
+            {
+                int start = vertices.Count;
+                for (int row = 0; row <= rows; row++)
+                {
+                    float t = row / (float)rows;
+                    float leg = t * t * .63f;
+                    var weight = new BoneWeight { boneIndex0 = hips, boneIndex1 = thigh, weight0 = 1f-leg, weight1 = leg };
+                    for (int column = 0; column <= columns; column++)
+                    {
+                        float u = column / (float)columns;
+                        Vertex(At(t,u,face * .006f), new Vector2(u,t), weight);
+                    }
+                }
+
+                for (int row = 0; row < rows; row++)
+                for (int column = 0; column < columns; column++)
+                {
+                    int i = start + row * (columns + 1) + column;
+                    int stride = columns + 1;
+                    int surface = face != 0 ? lining : row == rows - 1 ? silk : column == columns - 1 ? edgeBinding : jacket;
+                    if (side < 0 ^ face != 0)
+                    {
+                        Triangle(surface, i, i+stride, i+1);
+                        Triangle(surface, i+1, i+stride, i+stride+1);
+                    }
+                    else
+                    {
+                        Triangle(surface, i, i+1, i+stride);
+                        Triangle(surface, i+1, i+stride+1, i+stride);
+                    }
+                }
+            }
+        }
+
+        void ClothStrip(int material, Vector3 start, Vector3 end, float w, float hem, int bone)
+        {
+            const int strips = 8;
+            var weight = new BoneWeight { boneIndex0 = bone, weight0 = 1f };
+            Vector3 normal = Vector3.Cross(end-start, Vector3.forward).normalized;
+            int j = vertices.Count;
+            for (int i = 0; i <= strips; i++)
+            {
+                float t = i / (float)strips;
+                Vector3 center = Vector3.Lerp(start,end,t) + Vector3.up * (Mathf.Sin(t*Mathf.PI) * w * .23f);
+                float half = Mathf.Lerp(w,hem,t) * .5f;
+                Vertex(center - normal*half, new Vector2(0f,t), weight);
+                Vertex(center + normal*half, new Vector2(1f,t), weight);
+            }
+            for (int i = 0; i < strips; i++)
+            {
+                int v = j+i*2;
+                if (start.z > 0f)
+                {
+                    Triangle(material,v,v+1,v+2);
+                    Triangle(material,v+1,v+3,v+2);
+                }
+                else
+                {
+                    Triangle(material,v,v+2,v+1);
+                    Triangle(material,v+1,v+2,v+3);
+                }
+            }
         }
 
         void AddComms(float scale)
@@ -325,6 +492,25 @@ public static partial class HarborStage
                 Ring(Vector3.Lerp(b,c,.83f), .036f,.035f,forearm,scale),
                 Ring(Vector3.Lerp(b,c,.94f), .034f,.034f,forearm,scale)
             }, closeEnds: true);
+            var padding = new[]
+            {
+                Ring(a+axis*(.025f*scale), .069f,.067f,shoulder,scale),
+                Ring(Vector3.Lerp(a,b,.24f), .077f,.076f,shoulder,scale),
+                Ring(Vector3.Lerp(a,b,.47f), .073f,.068f,shoulder,scale),
+                Ring(Vector3.Lerp(a,b,.64f), .061f,.060f,shoulder,scale)
+            };
+            SleevePatch(accented ? panel : canvas, f, radial, padding);
+            if (accented)
+            {
+                SleevePatch(binding, f, radial, new[] {
+                    Ring(Vector3.Lerp(a,b,.34f), .079f,.078f,shoulder,scale),
+                    Ring(Vector3.Lerp(a,b,.40f), .079f,.076f,shoulder,scale)
+                });
+                SleevePatch(edgeBinding, f, radial, new[] {
+                    Ring(Vector3.Lerp(a,b,.42f), .077f,.075f,shoulder,scale),
+                    Ring(Vector3.Lerp(a,b,.445f), .076f,.074f,shoulder,scale)
+                });
+            }
             Vector3 band = Vector3.Lerp(b,c,.55f);
             Tube(sole, f, radial, new[]
             {
@@ -333,6 +519,31 @@ public static partial class HarborStage
             }, closeEnds: false);
             BevelBox(accented ? signal : hardware, Vector3.Lerp(b,c,.52f) + Vector3.forward * (.050f * scale),
                 new Vector3(.064f,.048f,.028f)*scale, forearm, Quaternion.identity);
+        }
+
+        void SleevePatch(int material, Vector3 forward, Vector3 radial, Section[] sections)
+        {
+            const int columns = 14;
+            int start = vertices.Count;
+            for (int row = 0; row < sections.Length; row++)
+            for (int col = 0; col <= columns; col++)
+            {
+                float u = col / (float)columns;
+                float angle = Mathf.Lerp(-.41f, 2.86f, u);
+                var ring = sections[row];
+                Vector3 p = ring.P + forward * (Mathf.Cos(angle) * ring.Width)
+                                   + radial * (Mathf.Sin(angle) * ring.Depth);
+                Vertex(p, new Vector2(u,row/(float)(sections.Length-1)), ring.Weight,
+                    .78f + Mathf.Sin(u*Mathf.PI) * .22f);
+            }
+
+            for (int row = 0; row < sections.Length - 1; row++)
+            for (int col = 0; col < columns; col++)
+            {
+                int i = start + row * (columns + 1) + col;
+                Triangle(material, i, i + columns + 1, i + 1);
+                Triangle(material, i + 1, i + columns + 1, i + columns + 2);
+            }
         }
 
         void AddLeg(bool left, float scale)
@@ -360,7 +571,18 @@ public static partial class HarborStage
             BevelBox(panel, pocket + new Vector3(side*.017f,.049f,.005f)*scale,
                 new Vector3(.054f,.046f,.089f)*scale, thigh, Quaternion.Euler(0f, side*16f, 0f));
             BevelBox(sole, knee + f*(.059f*scale), new Vector3(.081f,.104f,.031f)*scale, shin, Quaternion.identity);
-            BevelBox(hardware, knee + f*(.076f*scale), new Vector3(.063f,.074f,.018f)*scale, shin, Quaternion.identity);
+            BevelBox(silk, knee + f*(.076f*scale), new Vector3(.063f,.074f,.018f)*scale, shin, Quaternion.identity);
+            Vector3 calfCuff = Vector3.Lerp(knee,heel,.51f);
+            Tube(boot,Vector3.right,-f,new[] {
+                Ring(calfCuff + up*(.025f*scale), .056f,.059f,shin,scale),
+                Ring(calfCuff + up*(.010f*scale), .058f,.061f,shin,scale),
+                Ring(Vector3.Lerp(knee,heel,.72f), .051f,.053f,shin,scale),
+                Ring(Vector3.Lerp(knee,heel,.88f), .048f,.052f,shin,scale)
+            }, closeEnds: false);
+            Tube(signal,Vector3.right,-f,new[] {
+                Ring(calfCuff + up*(.020f*scale), .057f,.060f,shin,scale),
+                Ring(calfCuff + up*(.009f*scale), .059f,.062f,shin,scale)
+            }, closeEnds: false);
             Vector3 along = tip - heel;
             Vector3 ankleBase = heel - up*(.060f*scale);
             Tube(boot, Vector3.right, f, new[]
@@ -391,11 +613,12 @@ public static partial class HarborStage
             new Section(p, w * scale, d * scale, new BoneWeight { boneIndex0 = bone, boneIndex1 = other,
                 weight0 = 1f - blend, weight1 = blend });
 
-        void Vertex(Vector3 p, Vector2 texture, BoneWeight weight)
+        void Vertex(Vector3 p, Vector2 texture, BoneWeight weight, float pigmentOcclusion = 1f)
         {
             vertices.Add(p);
             uv.Add(texture);
             weights.Add(weight);
+            fabricOcclusion.Add(new Color(pigmentOcclusion, pigmentOcclusion, pigmentOcclusion, 1f));
         }
 
         void Triangle(int material, int a, int b, int c)
@@ -415,10 +638,14 @@ public static partial class HarborStage
                 for (int i = 0; i < Sides; i++)
                 {
                     float angle = i * (2f * Mathf.PI / Sides);
-                    float seam = 1f + Mathf.Cos(angle * 6f) * .017f + Mathf.Sin(angle * 3f + row) * .015f;
+                    float t = row / (float)(rings.Length - 1);
+                    float crease = Mathf.Sin(angle * 6f + t * 2.8f) * Mathf.Sin(t * Mathf.PI);
+                    float seam = 1f + crease * .052f + Mathf.Cos(angle * 3f - t * 3.1f) * .020f;
+                    float occlusion = .94f - Mathf.Max(0f, -crease) * .20f;
+                    if (row == 0 || row == rings.Length - 1) occlusion -= .07f;
                     Vertex(ring.P + seam * (radial * (Mathf.Cos(angle) * ring.Width) +
                         secondary * (Mathf.Sin(angle) * ring.Depth)),
-                        new Vector2(i / (float)Sides, row / (float)(rings.Length - 1)), ring.Weight);
+                        new Vector2(i / (float)Sides, t), ring.Weight, occlusion);
                     if (row == rings.Length - 1) continue;
                     int a = start + row * Sides + i;
                     int b = start + row * Sides + (i + 1) % Sides;

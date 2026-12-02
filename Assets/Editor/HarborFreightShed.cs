@@ -58,17 +58,7 @@ public static partial class HarborStage
                         new Vector3(x + 1.12f,6.05f,z), .085f, metal);
                 }
 
-                if (bay == 3) continue;
-                for (int seam = 0; seam < 7; seam++)
-                {
-                    float x = -5.8f + seam * 1.78f;
-                    // The open crown and alternating panel lengths leave glimpses of the harbor sky.
-                    float length = (bay == 1 && seam >= 2 && seam <= 4) ? 2.9f : 6.65f;
-                    Box(shed, "Standing-seam roof panel", new Vector3(x + .83f,6.71f,z + length * .5f),
-                        new Vector3(1.71f,.105f,length), roof);
-                    Box(shed, "Roof standing seam", new Vector3(x,6.77f,z + length * .5f),
-                        new Vector3(.062f,.085f,length), painted);
-                }
+                if (bay != 3) WorkshopRoof(shed, z, bay, roof, painted);
             }
 
             var signboard = NewGroup("Customs arrival board", shed, new Vector3(-.1f, 5.26f, -12.03f));
@@ -77,20 +67,21 @@ public static partial class HarborStage
             Box(signboard, "Amber end marker", new Vector3(2.60f,0f,-.064f), new Vector3(.095f,.4f,.024f), orange);
             Label(signboard, "CUSTOMS   /   PIER 04", new Vector3(0f,0f,-.078f), 0f, "#E5DCCA", .069f);
 
-            ShedLight(shed, new Vector3(-3.8f,5.37f,-11.72f), new Vector3(-.95f,.1f,-8.8f),
-                "#FFD2A1", 7.8f, 11.0f, 43f, orange);
-            ShedLight(shed, new Vector3(3.34f,5.43f,-4.87f), new Vector3(.15f,.11f,-.35f),
-                "#FFB273", 7.1f, 12.5f, 51f, amber);
+            ShedLight(shed, new Vector3(-4.36f,5.65f,-13.2f), new Vector3(.4f,.1f,-7.63f),
+                "#FFE5D1", 5.10f, 15.4f, 48f, amber);
+            ShedLight(shed, new Vector3(4.27f,5.62f,-5.45f), new Vector3(-2.75f,.11f,-1.1f),
+                "#FFE0C5", 4.9f, 13.6f, 49f, amber);
             ShedLight(shed, new Vector3(-3.87f,5.43f,1.79f), new Vector3(-.65f,.21f,6.52f),
-                "#C6E5E0", 6.6f, 12.0f, 46f, sign);
+                "#C4E3F2", 3.8f, 12.0f, 56f, sign);
             ShedLight(shed, new Vector3(3.5f,5.4f,8.56f), new Vector3(.4f,.12f,11.84f),
-                "#FFDDB8", 7.4f, 11.4f, 43f, amber);
+                "#FFE1C7", 4.4f, 11.4f, 49f, amber);
 
             for (int side = -1; side <= 1; side += 2)
                 Box(shed, "Freight clearance line", new Vector3(side * 3.71f,.016f,-1.9f),
                     new Vector3(.09f,.01f,17.8f), yellow);
 
-            LoadingHoist(shed, yellow, roof, orange);
+            InspectionBay(shed, roof, painted, orange);
+            WorkshopAssets(shed);
             FreightPallet(shed, new Vector3(-3.83f,.02f,-5.23f), canvas, yellow, .97f);
             FreightPallet(shed, new Vector3(3.86f,.02f,3.82f), canvas, yellow, 1.3f);
             FreightPallet(shed, new Vector3(-3.72f,.02f,8.7f), canvas, yellow, .88f);
@@ -109,25 +100,129 @@ public static partial class HarborStage
             probe.intensity = .75f;
         }
 
-        void LoadingHoist(Transform shed, Material painted, Material steel, Material signal)
+        void InspectionBay(Transform shed, Material roof, Material frame, Material lampglow)
         {
-            var head = NewGroup("Fixed freight hoist", shed, new Vector3(3.88f,4.87f,5.2f));
-            Box(head, "Trolley bridge", new Vector3(0f,.34f,0f), new Vector3(2.47f,.26f,.5f), steel);
-            Box(head, "Winch motor", new Vector3(0f,.1f,0f), new Vector3(.51f,.43f,.59f), painted);
-            Cylinder(head, "Winch drum", new Vector3(0f,-.19f,0f), .29f, .34f, steel,
-                Quaternion.Euler(90f,0f,0f));
-            for (int side = -1; side <= 1; side += 2)
+            var bay = NewGroup("Quayside machine service gallery", shed, Vector3.zero);
+            var casing = Material("Service gallery blue-steel", "#344750", .43f, .43f, concrete, 2.25f);
+            var grimed = Material("Service gallery cast iron", "#353D43", .47f, .52f, concrete, 1.45f);
+            var paintedTrim = Material("Service gallery bronze safety paint", "#947256", .35f, .22f, concrete);
+            var opal = Glow("Inspection canopy opal", "#FFE8C7", 2.48f);
+
+            Box(bay, "Suspended cable tray spine", new Vector3(-4.28f,4.44f,-4.4f),
+                new Vector3(.53f,.15f,15.2f), casing);
+            for (int i = 0; i < 15; i++)
             {
-                BoxBeam(head, "Suspension cable", new Vector3(side * .11f,-.19f,0f),
-                    new Vector3(side * .065f,-1.90f,.07f), .024f, metal);
-                Box(head, "Trolley wheel housing", new Vector3(side * .63f,.24f,0f),
-                    new Vector3(.22f,.18f,.32f), painted);
+                float z = -11.3f + i * .98f;
+                Box(bay, "Wireway ladder rung", new Vector3(-4.29f,4.36f,z), new Vector3(.69f,.066f,.10f), grimed);
             }
-            Box(head, "Hook block", new Vector3(0f,-1.91f,.07f), new Vector3(.31f,.26f,.24f), painted);
-            Box(head, "Hook shank", new Vector3(.052f,-2.17f,.07f), new Vector3(.063f,.29f,.078f), steel);
-            Box(head, "Hook nose", new Vector3(-.032f,-2.282f,.07f), new Vector3(.18f,.068f,.078f), steel);
-            Box(head, "Winch power indicator", new Vector3(0f,.06f,-.303f),
-                new Vector3(.091f,.042f,.025f), signal);
+            for (int i = 0; i < 5; i++)
+            {
+                float z = -10.85f + i * 3.15f;
+                BoxBeam(bay, "Suspended wireway drop", new Vector3(-4.48f,4.45f,z),
+                    new Vector3(-4.48f,6.37f,z), .045f, grimed);
+            }
+            var scrim = NewGroup("Open mezzanine gallery", bay, new Vector3(4.45f,3.43f,-2.3f));
+            Box(scrim, "Mezzanine inner support", new Vector3(-.49f,.0f,0f),
+                new Vector3(.17f,.27f,8.2f), grimed);
+            Box(scrim, "Mezzanine exterior support", new Vector3(.47f,.0f,0f),
+                new Vector3(.18f,.27f,8.2f), grimed);
+            foreach (int side in new[] { -1, 1 })
+                Box(scrim, "Upper handrail", new Vector3(side * .55f,1.04f,0f), new Vector3(.082f,.077f,8.35f), casing);
+            for (int i = 0; i <= 25; i++)
+            {
+                float z = -4f + i * .322f;
+                Box(scrim, "Grated catwalk rib", new Vector3(0f,.13f,z), new Vector3(1.08f,.085f,.072f), casing);
+                if (i % 3 == 0)
+                    Box(scrim, "Handrail post", new Vector3(-.54f,.61f,z), new Vector3(.065f,.91f,.064f), casing);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var motor = NewGroup("Dry pump ballast assembly", bay, new Vector3(4.67f,.11f,5.95f + i*.63f));
+                Box(motor,"Machine mounting skids",new Vector3(0f,.11f,0f),new Vector3(.72f,.23f,.52f),frame);
+                Cylinder(motor,"Fin-cooled pump motor",new Vector3(0f,.38f,0f),.49f,.46f,grimed,Quaternion.Euler(90f,0f,0f));
+                for (int j=-2;j<=2;j++)
+                    Cylinder(motor,"Cooling fin",new Vector3(0f,.38f,j*.071f),.52f,.024f,
+                        casing,Quaternion.Euler(90f,0f,0f));
+                Box(motor,"Top junction cover",new Vector3(0f,.62f,0f),new Vector3(.27f,.11f,.27f),paintedTrim);
+            }
+
+            var practical = NewGroup("Suspended inspection fixtures", bay, Vector3.zero);
+            for (int i = 0; i < 2; i++)
+            {
+                float z = -9.45f + i * 11.8f;
+                Box(practical, "Long inspection fixture housing", new Vector3(1.04f,5.06f,z), new Vector3(.28f,.19f,1.23f), roof);
+                Box(practical, "Frosted inspection light", new Vector3(1.04f,4.957f,z), new Vector3(.18f,.045f,1.07f), opal);
+                for (int j = -2; j <= 2; j++)
+                    Box(practical, "Lamp guard rib", new Vector3(1.04f,4.924f,z+j*.18f), new Vector3(.229f,.023f,.029f), grimed);
+            }
+
+            var bounce = NightLight(bay,"Soft quay return light",new Vector3(2.88f,2.4f,-10.97f),LightType.Spot,
+                "#ADD1E4", 2.05f, 10.5f);
+            bounce.transform.rotation=Quaternion.LookRotation(new Vector3(-4.1f,-1.1f,3.7f));
+            bounce.spotAngle=75f;
+            bounce.innerSpotAngle=51f;
+            var pilot = NightLight(bay,"Winch pilot practical",new Vector3(3.75f,2.73f,7.5f),LightType.Point,
+                "#FF9F6F",.92f,3.8f);
+            Box(bay,"Pump junction warning bead",pilot.transform.localPosition+Vector3.right*.11f,
+                new Vector3(.072f,.081f,.069f),lampglow);
+        }
+
+        void WorkshopRoof(Transform shed, float z, int bay, Material roof, Material frame)
+        {
+            const int widthSegments = 12;
+            Vector3 At(int step, float localZ)
+            {
+                float x = (step-6) * .97f;
+                float arch = 6.69f + .91f * (1f - Mathf.Pow(Mathf.Abs(x)/5.82f,1.55f));
+                return new Vector3(x,arch,localZ);
+            }
+
+            for (int i = 0; i < widthSegments; i++)
+            {
+                Vector3 a = At(i,z), b = At(i+1,z);
+                BoxBeam(shed,"Rolled canopy arch rib",a,b,.118f,frame);
+                Vector3 seam = At(i,z+3.39f);
+                Box(shed,"Raised standing seam",seam,new Vector3(.044f,.071f,6.72f),frame);
+                bool skylight = i >= 4 && i <= 7 && (bay!= 1 || i==5 || i==6);
+                if (skylight)
+                {
+                    for (int brace=1;brace<4;brace++)
+                        BoxBeam(shed, "Skylight crossbar", At(i,z+brace*1.68f), At(i+1,z+brace*1.68f),.061f,frame);
+                    continue;
+                }
+
+                var panel = Box(shed, "Segmented zinc canopy", (a + b)*.5f+Vector3.forward*3.398f,
+                    new Vector3(Vector3.Distance(a,b)+.026f,.095f,6.77f), roof);
+                panel.localRotation=Quaternion.Euler(0f,0f,Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg);
+            }
+        }
+
+        void WorkshopAssets(Transform parent)
+        {
+            var trolley = NewGroup("Enamel overhead traveling crane",parent,new Vector3(0f,2.69f,5.87f));
+            FitWorkshopAsset(trolley,"overhead_crane",new Vector3(9.55f,3.03f,2.06f),Quaternion.identity);
+            var cart = NewGroup("Utility hand truck",parent,new Vector3(-3.96f,.035f,-8.04f));
+            FitWorkshopAsset(cart,"hand_truck",new Vector3(.47f,1.20f,.59f),Quaternion.Euler(0f,54f,0f));
+            SolidVolume(cart,"Hand truck collision",new Vector3(0f,.56f,0f),new Vector3(.39f,1.12f,.42f));
+        }
+
+        static void FitWorkshopAsset(Transform root,string asset,Vector3 size,Quaternion rotation)
+        {
+            string path = Art + "Workshop/" + asset + "/" + asset + "_1k.gltf";
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if(prefab==null) throw new System.InvalidOperationException("Missing workshop model " + path);
+            var holder=NewGroup("Model fit",root,Vector3.zero);
+            var item=(GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(prefab);
+            item.transform.SetParent(holder,false);
+            item.transform.localRotation=rotation;
+            var renderers=item.GetComponentsInChildren<MeshRenderer>();
+            if(renderers.Length==0) throw new System.InvalidOperationException("Empty workshop model " + path);
+            var bounds=renderers[0].bounds;
+            foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+            var scale=new Vector3(size.x/bounds.size.x,size.y/bounds.size.y,size.z/bounds.size.z);
+            holder.localScale=scale;
+            holder.localPosition=-Vector3.Scale(
+                new Vector3(bounds.center.x-root.position.x,bounds.min.y-root.position.y,bounds.center.z-root.position.z),scale);
         }
 
         void ShedLight(Transform parent, Vector3 pos, Vector3 target, string tint, float intensity, float range,
@@ -140,10 +235,11 @@ public static partial class HarborStage
             var spot = NightLight(mount, "Loading pool and mist", Vector3.forward * .12f,
                 LightType.Spot, tint, intensity, range);
             spot.spotAngle = angle;
-            spot.innerSpotAngle = angle * .68f;
+            spot.innerSpotAngle = angle * .51f;
             spot.renderMode = LightRenderMode.ForcePixel;
             spot.shadows = LightShadows.Soft;
-            spot.shadowStrength = .91f;
+            spot.shadowStrength = .65f;
+            spot.shadowResolution = LightShadowResolution.High;
             spot.shadowBias = .045f;
             AtmosphereLights.Add(spot);
         }

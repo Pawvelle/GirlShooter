@@ -38,6 +38,8 @@ public static partial class HarborStage
             return material;
         }
 
+        public Material Practical(string name, string tint, float intensity) => Glow(name, tint, intensity);
+
         Material Glow(string name, string hex, float intensity)
         {
             string path = Art + name + ".mat";
@@ -102,6 +104,7 @@ public static partial class HarborStage
             StreetFurniture();
             MarketPassage();
             FreightShed();
+            RangeProps();
             NightCrossing();
             RainDetails();
             Waterfront();
@@ -188,21 +191,19 @@ public static partial class HarborStage
 
         void Buildings()
         {
-            UrbanBlock("Breakwater Cafe", "Building_Small_1", -11.5f, -22.1f, 8.6f, 8.5f, 11.4f, "BREAKWATER", true);
+            ArchitecturalMaterials();
+            Arcade("South quay · Lantern House", -7.65f, -22.6f, 10.5f, 7.30f, 8.30f, 4, 2, "LANTERN HOUSE", true);
             UrbanBlock("Signal Station", "Building_Medium_2_001", 13.3f, -23.4f, 10.1f, 13.2f, 13.2f, "SIGNAL 02", true);
-            UrbanBlock("Commercial Hall", "Building_Large_2", -13.7f, 0.1f, 12.6f, 15.7f, 12.7f, "TIDE MARKET", true);
-            UrbanBlock("Blue Hour Records", "Building_Medium_2_001", 11.7f, 0.6f, 8.0f, 11.4f, 11.2f, "BLUE HOUR", true);
+            Arcade("West quay · Tide Market arcade", -7.96f, .4f, 14.1f, 11.4f, 13.4f, 5, 3, "TIDE MARKET", true);
+            Arcade("East quay · Moonlit Customs arcade", 7.93f, .8f, 13.08f, 8.20f, 11.6f, 5, 3, "MOONLIT CUSTOMS", false);
             UrbanBlock("North Wharf Offices", "Building_Medium_2_001", -12.7f, 22.0f, 10.4f, 15.3f, 12.5f, "WHARF 06", true);
-            UrbanBlock("Ferry Terminal", "Building_Small_1", 14.5f, 21.8f, 11.4f, 9.2f, 11.0f, "NORTH PIER", true);
+            Arcade("North quay · Ferry offices", 8.40f, 21.9f, 11.54f, 10.08f, 9.62f, 4, 2, "FERRY OFFICES", false);
             UrbanBlock("West engine works", "Building_Small_1", -24.8f, -24.0f, 7.2f, 8.0f, 10.0f, "", false);
             UrbanBlock("East service depot", "Building_Large_2", 24.9f, 0.3f, 7.8f, 13.7f, 11.0f, "", false);
             UrbanBlock("West exchange", "Building_Large_2", -25.2f, 11.2f, 6.7f, 14.8f, 11.2f, "", false);
             UrbanBlock("East freight office", "Building_Small_1", 25.4f, 17.8f, 7.4f, 8.7f, 11.0f, "", false);
 
-            var terminal = NewGroup("Harbor exchange · distant landmark", backdrop, new Vector3(0f, -0.3f, 44.2f));
-            LightImportedWindows(FitKit(terminal, "Building_Large_2", new Vector3(19f, 17.2f, 11f), Quaternion.identity));
-            var terminalSign = NewGroup("Port exchange sign", terminal, new Vector3(0f, 4.6f, -5.7f));
-            LitSign(terminalSign, "PORT EXCHANGE", 6.5f, 0.67f, sign, "#CBFFF2");
+            FerryWorks();
             var south = NewGroup("South pier frontage", backdrop, new Vector3(-6f, -1f, -45.8f));
             FitKit(south, "Building_Medium_2_001", new Vector3(13f, 10.6f, 9f), Quaternion.Euler(0f, 180f, 0f));
         }
@@ -366,6 +367,7 @@ public static partial class HarborStage
             var group = NewGroup("Lettering · " + value, root, point);
             group.localRotation = Quaternion.Euler(0f, yaw, 0f);
             var label = group.gameObject.AddComponent<TextMesh>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.text = value;
             label.fontSize = 64;
             label.characterSize = size;
@@ -431,14 +433,14 @@ public static partial class HarborStage
             Vector3 bulb = new Vector3(side * 0.69f, 4.265f, 0f);
             Box(lamp, "Diffuser", bulb, new Vector3(0.37f, 0.035f, 0.23f), warm ? amber : neonBlue);
             var light = NightLight(lamp, "Street pool", bulb - Vector3.up * .08f, LightType.Spot,
-                warm ? "#FFD1A8" : "#A1C9FF", warm ? 3.3f : 2.65f, 11.2f);
+                warm ? "#FFD1A8" : "#A1C9FF", warm ? 2.3f : 1.55f, 11.2f);
             light.transform.rotation = Quaternion.LookRotation(new Vector3(side * .42f, -1f, .03f));
             light.spotAngle = 99f;
-            light.innerSpotAngle = 57f;
+            light.innerSpotAngle = 51f;
             if (z < -14f || Mathf.Abs(z) < 8f)
             {
                 light.shadows = LightShadows.Soft;
-                light.shadowStrength = 0.61f;
+                light.shadowStrength = .42f;
             }
         }
 
@@ -510,12 +512,8 @@ public static partial class HarborStage
             float width = large ? 2.18f : 1.93f;
             float h = large ? 1.38f : 0.98f;
             float depth = large ? 1.16f : 0.68f;
-            Box(root, "Solid body", Vector3.up * (h * 0.5f), new Vector3(width, h, depth), large ? teal : wall, true);
-            Box(root, "Skid", Vector3.up * 0.07f, new Vector3(width + 0.12f, 0.14f, depth + 0.20f), dark);
-            Box(root, "Top rail", Vector3.up * h, new Vector3(width + 0.055f, 0.09f, depth + 0.055f), metal);
-            for (int i = -3; i <= 3; i++)
-                Box(root, "Vertical rib", new Vector3(i * 0.285f, h * 0.49f, -depth * 0.5f - 0.027f),
-                    new Vector3(large ? 0.1f : 0.15f, large ? h * 0.77f : 0.24f, 0.045f), large ? dark : (i % 2 == 0 ? red : white));
+            if (large) TransitCase(root, width, h, depth);
+            else ConcreteBarrier(root);
             Cover.Add(new Vector3(x, 0.1f, z - depth * 0.5f - 0.64f));
             Cover.Add(new Vector3(x, 0.1f, z + depth * 0.5f + 0.64f));
             Cover.Add(new Vector3(x + width * 0.5f + 0.68f, 0.1f, z));
@@ -606,16 +604,17 @@ public static partial class HarborStage
 
         void Lighting()
         {
-            var sun = new GameObject("Blue moon key light").AddComponent<Light>();
+            var sun = new GameObject("Warm horizon key light").AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.intensity = 0.26f;
-            sun.color = Hex("#A5C3FF");
+            sun.intensity = .57f;
+            sun.color = Hex("#FFE5CD");
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.6f;
-            sun.transform.rotation = Quaternion.Euler(31f, 151f, 0f);
+            sun.shadowStrength = .54f;
+            sun.shadowNormalBias = .32f;
+            sun.transform.rotation = Quaternion.Euler(22f, 223f, 0f);
             RenderSettings.sun = sun;
 
-            string path = Art + "Midnight sky.mat";
+            string path = Art + "After the rain sky.mat";
             var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
             var skyShader = Shader.Find("GirlShooter/HarborSky");
             if (sky == null)
@@ -624,22 +623,22 @@ public static partial class HarborStage
                 AssetDatabase.CreateAsset(sky, path);
             }
             sky.shader = skyShader;
-            sky.SetColor("_Zenith", Hex("#081029"));
-            sky.SetColor("_Horizon", Hex("#253758"));
-            sky.SetColor("_HarborGlow", Hex("#60416D"));
+            sky.SetColor("_Zenith", Hex("#345982"));
+            sky.SetColor("_Horizon", Hex("#93B7CF"));
+            sky.SetColor("_HarborGlow", Hex("#E9A997"));
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("#657FAF");
-            RenderSettings.ambientEquatorColor = Hex("#4F6086");
-            RenderSettings.ambientGroundColor = Hex("#28344E");
-            RenderSettings.ambientIntensity = 0.67f;
-            RenderSettings.reflectionIntensity = 0.34f;
+            RenderSettings.ambientSkyColor = Hex("#96ADC4");
+            RenderSettings.ambientEquatorColor = Hex("#687F98");
+            RenderSettings.ambientGroundColor = Hex("#5A5864");
+            RenderSettings.ambientIntensity = .86f;
+            RenderSettings.reflectionIntensity = .48f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Hex("#293854");
-            RenderSettings.fogStartDistance = 19f;
-            RenderSettings.fogEndDistance = 134f;
+            RenderSettings.fogColor = Hex("#657C97");
+            RenderSettings.fogStartDistance = 28f;
+            RenderSettings.fogEndDistance = 151f;
         }
     }
 }

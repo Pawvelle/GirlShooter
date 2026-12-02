@@ -117,13 +117,21 @@ Shader "Hidden/GirlShooter/HarborGrade"
                             + tex2D(_HarborGlow, i.uv + g * 1.66).rgb * 0.07
                             + tex2D(_HarborGlow, i.uv - g * 1.66).rgb * 0.07;
                 value += bloom * 0.25;
-                if (_HarborHazeEnabled > 0.5) value += Haze(i.uv, min(center, 70.0));
-                value *= lerp(half3(0.96, 1.015, 1.06), half3(1.035, 1.012, 0.973), saturate(dot(value, half3(0.21, 0.72, 0.07))));
-                value = value / (1.0 + max(0.0, value - 0.76) * 0.51);
+                if (_HarborHazeEnabled > 0.5) value += Haze(i.uv, min(center, 70.0)) * .57;
+                half luma = dot(value, half3(.2126,.7152,.0722));
+                half3 balance = lerp(half3(.96,1.013,1.036), half3(1.026,1.006,.982),
+                    smoothstep(.09,.64,luma));
+                value *= balance;
+                // Compress bright pools with a shared luminance curve so warm fixtures keep their hue.
+                half peak = max(value.r,max(value.g,value.b));
+                half rolloff = .57 + .37 * (1.0-exp(-max(0.0,peak-.57)*2.17));
+                value *= peak > .57 ? rolloff / peak : 1.0;
+                value *= lerp(1.13,1.016,smoothstep(.045,.64,luma));
+                value += half3(.009,.014,.022) * (1.0 - smoothstep(.025,.26,luma));
                 float2 vignette = i.uv * 2.0 - 1.0;
-                value *= 1.0 - saturate(dot(vignette, vignette) * 0.48) * 0.13;
+                value *= 1.0 - saturate(dot(vignette, vignette) * .4) * .076;
                 float grain = frac(52.9829189 * frac(dot(floor(i.uv * _MainTex_TexelSize.zw), float2(0.06711056, 0.00583715))));
-                value = max(0.0, value + (grain - 0.5) * 0.012);
+                value = max(0.0, value + (grain - 0.5) * .0065);
                 return half4(value, 1.0);
             }
             ENDCG

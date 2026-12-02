@@ -21,26 +21,29 @@ public static partial class HarborStage
     {
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         var locomotion = Locomotion();
-        var hero = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Characters/Harbor/Riko.vrm");
-        var rival = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Characters/Harbor/Vivi.vrm");
-        if (hero == null || rival == null) throw new InvalidOperationException("VRoid model import failed.");
+        var hero = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Characters/Harbor/Vita.vrm");
+        if (hero == null) throw new InvalidOperationException("Humanoid player model import failed.");
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var stage = new District();
         stage.Build();
+        stage.Root.gameObject.AddComponent<HarborSignage>().Configure(Shader.Find("GirlShooter/HarborWorldLettering"));
         var navigation = BakeNavigation(stage.Root);
         var routes = Markers("Patrol routes", stage.Patrols);
         var cover = Markers("Cover positions", stage.Cover);
+        var spawns = Markers("Shooting range rivals", new[] {
+            new Vector3(-1.45f, .06f, -12f), new Vector3(3.35f, .06f, -8.75f),
+            new Vector3(-4.42f, .06f, .2f), new Vector3(2.82f, .06f, 5.90f)
+        });
         navigation.Remove();
 
         var gunshot = AssetDatabase.LoadAssetAtPath<AudioClip>(Art + "Carbine.wav");
         var reload = AssetDatabase.LoadAssetAtPath<AudioClip>(Art + "Reload.wav");
-        var player = Fighter(hero, locomotion, stage, gunshot, reload, true);
-        player.name = "Riko";
-        player.transform.SetPositionAndRotation(new Vector3(0.9f, 0.02f, -24f), Quaternion.Euler(0f, 7f, 0f));
-        var bot = Fighter(rival, locomotion, stage, gunshot, reload, false);
-        bot.name = "Vivi";
-        var savedBot = PrefabUtility.SaveAsPrefabAsset(bot, Art + "Vivi AI.prefab");
+        var player = PlayerCharacter(hero, locomotion, stage, gunshot, reload);
+        player.name = "Vita · Harbor Range";
+        player.transform.SetPositionAndRotation(new Vector3(-.55f, .021f, -20.14f), Quaternion.Euler(0f, 3.5f, 0f));
+        var bot = MechanicalHound(stage, gunshot, reload);
+        var savedBot = PrefabUtility.SaveAsPrefabAsset(bot, Art + "Kite-04 Patrol Automat.prefab");
         Object.DestroyImmediate(bot);
 
         var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -48,7 +51,8 @@ public static partial class HarborStage
         cameraObject.AddComponent<AudioListener>();
         cameraObject.AddComponent<HarborRoadReflection>();
         cameraObject.AddComponent<HarborGrade>().Configure(Shader.Find("Hidden/GirlShooter/HarborGrade"),
-            Shader.Find("Hidden/GirlShooter/HarborLightShafts"), stage.AtmosphereLights.ToArray());
+            Shader.Find("Hidden/GirlShooter/HarborLightShafts"), Shader.Find("Hidden/GirlShooter/HarborLampDepth"),
+            stage.AtmosphereLights.ToArray());
         camera.clearFlags = CameraClearFlags.Skybox;
         camera.allowHDR = true;
         camera.allowMSAA = true;
@@ -56,14 +60,23 @@ public static partial class HarborStage
         camera.farClipPlane = 200f;
         camera.transform.SetPositionAndRotation(new Vector3(1.6f, 1.76f, -27f), Quaternion.Euler(0f, 7f, 0f));
 
-        var game = new GameObject("Harbor Patrol").AddComponent<ThirdPersonGame>();
+        const string operation = Art + "Operation/";
+        var director = new GameObject("Harbor Shooting Range");
+        var sound = director.AddComponent<HarborSound>();
+        sound.Configure(AssetDatabase.LoadAssetAtPath<AudioClip>(operation + "Breakwater Ambience.wav"),
+            AssetDatabase.LoadAssetAtPath<AudioClip>(operation + "Breakwater Tension.wav"));
+        var game = director.AddComponent<ThirdPersonGame>();
         game.Configure(camera, player.GetComponent<HarborFighter>(), savedBot.GetComponent<HarborFighter>(),
-            routes, cover, stage.Tracer);
+            routes, cover, spawns, stage.Tracer);
+        game.ConfigurePresentation(AssetDatabase.LoadAssetAtPath<Font>(operation + "Harbor Interface.ttf"),
+            AssetDatabase.LoadAssetAtPath<Font>(operation + "Harbor Title.ttf"),
+            AssetDatabase.LoadAssetAtPath<Font>(operation + "EBGaramond-Regular.ttf"),
+            AssetDatabase.LoadAssetAtPath<Texture2D>(operation + "Vita Portrait.png"));
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new IOException("Main scene could not be saved.");
         AssetDatabase.SaveAssets();
-        Debug.Log("Harbor District built. Humanoid avatars, navigation and main scene saved.");
+        Debug.Log("Harbor District built. Player avatar, mechanical opponent and navigation saved.");
     }
 
     static NavMeshDataInstance BakeNavigation(Transform root)
@@ -147,8 +160,8 @@ public static partial class HarborStage
         return controller;
     }
 
-    static GameObject Fighter(GameObject model, RuntimeAnimatorController controller, District art,
-        AudioClip shot, AudioClip reload, bool human)
+    static GameObject PlayerCharacter(GameObject model, RuntimeAnimatorController controller, District art,
+        AudioClip shot, AudioClip reload)
     {
         var fighter = (GameObject)PrefabUtility.InstantiatePrefab(model);
         PrefabUtility.UnpackPrefabInstance(fighter, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -158,7 +171,8 @@ public static partial class HarborStage
         rig.runtimeAnimatorController = controller;
         rig.applyRootMotion = false;
         rig.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-        RefitUniform(rig, art, human);
+        OutfitPatrolAvatar(rig, art);
+        SetPlayerSurfaces(rig);
         foreach (var child in fighter.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 2;
         var capsule = fighter.AddComponent<CharacterController>();
         capsule.radius = 0.28f;
@@ -167,37 +181,38 @@ public static partial class HarborStage
         capsule.minMoveDistance = 0f;
         capsule.stepOffset = 0.25f;
         capsule.skinWidth = 0.035f;
-        if (!human)
-        {
-            Object.DestroyImmediate(capsule);
-            var hitbox = fighter.AddComponent<CapsuleCollider>();
-            hitbox.center = new Vector3(0f, 0.81f, 0f);
-            hitbox.radius = 0.27f;
-            hitbox.height = 1.62f;
-            var agent = fighter.AddComponent<NavMeshAgent>();
-            agent.radius = 0.31f;
-            agent.height = 1.66f;
-            agent.speed = 3.15f;
-            agent.acceleration = 13f;
-            agent.angularSpeed = 540f;
-            agent.stoppingDistance = 0.13f;
-            agent.updateRotation = false;
-        }
-
         var rifle = NewGroup("HBR-30", fighter.transform, new Vector3(0.17f, 1.29f, 0.25f));
         Material dark = art.Material("Gun graphite", "#23333D", 0.44f, 0.47f);
         Material metal = art.Material("Gun steel", "#52626F", 0.48f, 0.55f);
         Material polymer = art.Material("Gun ivory polymer", "#B8B6A2", 0.24f);
-        Material accent = art.Material(human ? "Gun accent" : "Gun accent AI", human ? "#E68D58" : "#C86362", 0.33f);
+        Material accent = art.Material("Gun accent", "#E68D58", .33f);
         void Part(string name, Vector3 p, Vector3 s, Material material, float tilt = 0f)
         {
             var part = Box(rifle, name, p, s, material);
             part.localRotation = Quaternion.Euler(tilt, 0f, 0f);
         }
 
-        Part("Receiver", new Vector3(0f, 0f, 0.074f), new Vector3(0.059f, 0.074f, 0.27f), dark);
-        Part("Upper shell", new Vector3(0f, 0.017f, 0.08f), new Vector3(0.063f, 0.038f, 0.25f), polymer);
-        Part("Fore-end", new Vector3(0f, 0f, 0.29f), new Vector3(0.056f, 0.058f, 0.168f), metal);
+        var shell = RoundedWeaponShell();
+        void Housing(string name, Vector3 at, Vector3 size, Material surface)
+        {
+            var group = NewGroup(name, rifle, at);
+            group.localScale = size;
+            group.gameObject.AddComponent<MeshFilter>().sharedMesh = shell;
+            group.gameObject.AddComponent<MeshRenderer>().sharedMaterial = surface;
+        }
+
+        Housing("Chamfered graphite receiver", new Vector3(0f, 0f, .074f), new Vector3(.059f,.074f,.27f), dark);
+        Housing("Rounded ivory outer casing", new Vector3(0f,.017f,.08f),new Vector3(.063f,.038f,.25f),polymer);
+        Housing("Shaped fore-end", new Vector3(0f,0f,.285f),new Vector3(.056f,.057f,.172f),metal);
+        Housing("Dark fore-end cap", new Vector3(0f,0f,.358f),new Vector3(.058f,.060f,.025f),dark);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Housing("Machined side insert",new Vector3(side*.0301f,-.012f,.265f),
+                new Vector3(.014f,.024f,.147f), dark);
+            for (int i=0;i<5;i++)
+                Part("Recessed casing accent",new Vector3(side*.038f,-.010f,.209f+i*.026f),
+                    new Vector3(.0029f,.0095f,.0145f),metal,-8f);
+        }
         Part("Grip", new Vector3(0f, -0.063f, -0.025f), new Vector3(0.034f, 0.095f, 0.043f), dark, -22f);
         Part("Stock stem", new Vector3(0f, -0.004f, -0.111f), new Vector3(0.033f, 0.034f, 0.102f), metal);
         Part("Stock cheek rest", new Vector3(-0.009f, 0.002f, -0.143f), new Vector3(0.035f, 0.039f, 0.050f), polymer);
@@ -228,8 +243,8 @@ public static partial class HarborStage
         var lamp = muzzle.gameObject.AddComponent<Light>();
         lamp.type = LightType.Point;
         lamp.color = new Color(1f, 0.54f, 0.21f);
-        lamp.range = 2.4f;
-        lamp.intensity = 2.1f;
+        lamp.range = 3.05f;
+        lamp.intensity = 3.30f;
         lamp.enabled = false;
         var flash = muzzle.gameObject.AddComponent<ParticleSystem>();
         var main = flash.main;
@@ -250,13 +265,136 @@ public static partial class HarborStage
         var left = NewGroup("Support wrist", rifle, new Vector3(-0.092f, -0.105f, 0.096f));
         left.localRotation = Quaternion.Euler(-7f, 28f, 6f);
         var audio = fighter.AddComponent<AudioSource>();
-        audio.spatialBlend = human ? 0.12f : 1f;
+        audio.spatialBlend = .12f;
         audio.rolloffMode = AudioRolloffMode.Logarithmic;
         audio.minDistance = 4f;
         audio.maxDistance = 65f;
         audio.playOnAwake = false;
         fighter.AddComponent<HarborFighter>().Configure(rig, rifle, muzzle, right, left, lamp, flash, audio, shot, reload, mag);
         return fighter;
+    }
+
+    static void SetPlayerSurfaces(Animator rig)
+    {
+        const string folder = "Assets/Characters/Harbor/Vita Surfaces";
+        if (!AssetDatabase.IsValidFolder(folder))
+            AssetDatabase.CreateFolder("Assets/Characters/Harbor", "Vita Surfaces");
+        var shader = Shader.Find("GirlShooter/Harbor Avatar Surface");
+        foreach (var renderer in rig.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            var slots = renderer.sharedMaterials;
+            for (int index = 0; index < slots.Length; index++)
+            {
+                var authored = slots[index];
+                if (authored == null) continue;
+                string name = authored.name;
+                bool hair = name.Contains("_HAIR_01") || name.Contains("_HairBack");
+                bool skin = name.Contains("_SKIN");
+                bool fabric = name.Contains("_CLOTH");
+                if (!hair && !skin && !fabric) continue;
+
+                string path = folder + "/" + name + ".mat";
+                var surface = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (surface == null)
+                {
+                    surface = new Material(shader) { name = name + " · Harbor finish" };
+                    AssetDatabase.CreateAsset(surface,path);
+                }
+                surface.shader = shader;
+                surface.mainTexture = authored.mainTexture;
+                surface.SetTexture("_BumpMap",authored.GetTexture("_BumpMap"));
+                surface.SetFloat("_Smoothness",hair ? .50f : skin ? .36f : .41f);
+                surface.SetFloat("_Fiber",hair ? .42f : 0f);
+                surface.SetFloat("_BumpScale",hair ? .61f : skin ? .26f : .39f);
+                surface.SetFloat("_Cutoff",hair ? .37f : .48f);
+                surface.SetFloat("_CullMode",authored.HasProperty("_CullMode") ? authored.GetFloat("_CullMode") : 2f);
+                surface.color = hair ? new Color(.72f,.77f,.90f) : skin ? new Color(.91f,.90f,.94f)
+                    : new Color(.87f,.91f,.98f);
+                slots[index] = surface;
+                EditorUtility.SetDirty(surface);
+            }
+            renderer.sharedMaterials = slots;
+        }
+    }
+
+    static void OutfitPatrolAvatar(Animator rig, District art)
+    {
+        Transform root = rig.transform;
+        Transform hips = rig.GetBoneTransform(HumanBodyBones.Hips);
+        var belt = NewGroup("Mounted harbor utility kit", hips, Vector3.zero);
+        belt.SetPositionAndRotation(root.TransformPoint(new Vector3(.166f, .953f, -.059f)), root.rotation);
+        Material polymer = art.Material("Vita · sea glass equipment", "#6DABC5", .44f, .19f);
+        Material graphite = art.Material("Vita · soft-touch equipment", "#284158", .38f, .10f);
+        Material trim = art.Material("Vita · brushed buckle", "#A3ABBE", .44f, .48f);
+        Material lamp = art.Practical("Vita · teal signal tag", "#9BE8EC", .58f);
+        Mesh caseShell = RoundedWeaponShell();
+        void Part(string name, Vector3 at, Vector3 size, Material surface)
+        {
+            var part = NewGroup(name, belt, at);
+            part.localScale = size;
+            part.gameObject.AddComponent<MeshFilter>().sharedMesh = caseShell;
+            part.gameObject.AddComponent<MeshRenderer>().sharedMaterial = surface;
+        }
+        Part("Shaped hip pack",Vector3.zero,new Vector3(.102f,.121f,.118f),graphite);
+        Part("Waterproof fabric flap",new Vector3(.039f,.026f,0f),new Vector3(.044f,.076f,.106f),polymer);
+        Part("Latching clasp",new Vector3(.066f,.015f,-.023f),new Vector3(.013f,.044f,.044f),trim);
+        Part("Small status tag",new Vector3(.075f,.019f,-.023f),new Vector3(.008f,.013f,.022f),lamp);
+        for (int i=0;i<3;i++)
+            Part("Wet-weather seam",new Vector3(.048f,.032f-i*.019f,.031f),
+                new Vector3(.025f,.006f,.040f),graphite);
+    }
+
+    static Mesh RoundedWeaponShell()
+    {
+        const string path = Art + "HBR rounded casing.asset";
+        var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (saved != null) return saved;
+        Vector2[] section = {
+            new Vector2(-.36f,-.5f),new Vector2(.36f,-.5f),new Vector2(.50f,-.32f),new Vector2(.50f,.32f),
+            new Vector2(.36f,.50f),new Vector2(-.36f,.50f),new Vector2(-.50f,.32f),new Vector2(-.50f,-.32f)
+        };
+        var vertices = new List<Vector3>();
+        var indices = new List<int>();
+        Vector3 Point(int index, float radius, float z)
+        {
+            Vector2 position = section[index] * radius;
+            return new Vector3(position.x, position.y, z);
+        }
+
+        for (int ring=0;ring<3;ring++)
+        {
+            float zA = ring == 0 ? -.5f : ring == 1 ? -.473f : .473f;
+            float zB = ring == 0 ? -.473f : ring == 1 ? .473f : .5f;
+            for (int i=0;i<section.Length;i++)
+            {
+                int next=(i+1)%section.Length;
+                int start=vertices.Count;
+                vertices.Add(Point(i,ring == 0 ? .87f : 1f,zA));
+                vertices.Add(Point(next,ring == 0 ? .87f : 1f,zA));
+                vertices.Add(Point(next,ring == 2 ? .87f : 1f,zB));
+                vertices.Add(Point(i,ring == 2 ? .87f : 1f,zB));
+                indices.AddRange(new[] {start,start+1,start+2,start,start+2,start+3});
+            }
+        }
+
+        foreach (int side in new[] {-1,1})
+        {
+            int start=vertices.Count;
+            vertices.Add(Vector3.forward*side*.5f);
+            for(int i=0;i<section.Length;i++) vertices.Add(Point(i,.87f,side*.5f));
+            for(int i=0;i<section.Length;i++)
+            {
+                int a=start+i+1, b=start+(i+1)%section.Length+1;
+                indices.AddRange(side>0 ? new[] {start,a,b} : new[] {start,b,a});
+            }
+        }
+        var mesh = new Mesh();
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(indices,0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        AssetDatabase.CreateAsset(mesh,path);
+        return mesh;
     }
 
     static Transform NewGroup(string name, Transform parent, Vector3 position)

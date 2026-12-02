@@ -3,13 +3,14 @@ using UnityEngine;
 using UnityEngine.AI;
 
 [DefaultExecutionOrder(20)]
-public sealed class ThirdPersonGame : MonoBehaviour
+public sealed partial class ThirdPersonGame : MonoBehaviour
 {
     [SerializeField] Camera view;
     [SerializeField] HarborFighter player;
     [SerializeField] HarborFighter opponent;
     [SerializeField] Transform[] patrolPoints;
     [SerializeField] Transform[] coverPoints;
+    [SerializeField] Transform[] opponentSpawns;
     [SerializeField] Material tracerMaterial;
 
     enum Phase { Title, Play, Pause, Win, Lose }
@@ -25,6 +26,7 @@ public sealed class ThirdPersonGame : MonoBehaviour
         public int Burst;
         public int Cover = -1;
         public float PeekAt;
+        public Vector3 Anchor;
     }
 
     sealed class Projectile
@@ -36,8 +38,6 @@ public sealed class ThirdPersonGame : MonoBehaviour
         public LineRenderer Trail;
     }
 
-    const int OppositionCount = 8;
-    const int TeamSize = 4;
     const int EnvironmentMask = 1 << 0;
     const int BallisticsMask = EnvironmentMask | (1 << 2);
     const float BulletSpeed = 215f;
@@ -47,27 +47,27 @@ public sealed class ThirdPersonGame : MonoBehaviour
     readonly List<Projectile> projectiles = new List<Projectile>();
     readonly RaycastHit[] hits = new RaycastHit[40];
     CharacterController controller;
+    Camera openingView;
     Vector3 spawn;
     float spawnYaw;
     Phase phase;
-    float yaw, pitch, fall, recoilPitch, recoilYaw, spread, hitFlash, damageFlash, reinforcementAt;
-    int eliminated;
+    float yaw, pitch, fall, recoilPitch, recoilYaw, spread, hitFlash, damageFlash;
+    float savedTimeScale = 1f;
     bool aim, crouched, sprint, automatic = true;
-    bool modelHidden;
-    float shoulder = 1f;
+    float shoulder = 1f, aimBlend, sprintBlend, cameraBank, bufferedShotUntil;
+    float pitchRecovery, yawRecovery;
+    const float TapWindow = .125f;
     Vector3 velocity;
-    GUIStyle label;
-    GUIStyle heading;
-    GUIStyle centered;
 
     public void Configure(Camera camera, HarborFighter hero, HarborFighter rival, Transform[] routes,
-        Transform[] cover, Material tracer)
+        Transform[] cover, Transform[] spawns, Material tracer)
     {
         view = camera;
         player = hero;
         opponent = rival;
         patrolPoints = routes;
         coverPoints = cover;
+        opponentSpawns = spawns;
         tracerMaterial = tracer;
     }
 
@@ -79,17 +79,33 @@ public sealed class ThirdPersonGame : MonoBehaviour
         yaw = spawnYaw;
         view.nearClipPlane = 0.025f;
         view.fieldOfView = 62f;
-        LookCamera(true, true);
+        LookCamera(true);
+        PrepareFeedback();
+
+        var openingObject = new GameObject("Opening Camera");
+        openingObject.transform.SetParent(transform, false);
+        openingView = openingObject.AddComponent<Camera>();
+        openingView.clearFlags = CameraClearFlags.SolidColor;
+        openingView.backgroundColor = Color.black;
+        openingView.cullingMask = 0;
+        openingView.targetDisplay = view.targetDisplay;
+        openingView.allowHDR = false;
+        openingView.allowMSAA = false;
+        view.enabled = false;
+        titleOpened = Time.unscaledTime;
     }
 
     void Update()
     {
-        if (phase == Phase.Title || phase == Phase.Win || phase == Phase.Lose)
+        if (phase == Phase.Title)
         {
-            if (phase == Phase.Title)
-                player.Pose(Vector3.zero, Quaternion.Euler(5f, spawnYaw, 0f), false, false, Time.deltaTime);
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(0))
-                Begin();
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) RequestStart();
+            if (openingExitAt >= 0f && Time.unscaledTime - openingExitAt >= .35f) Begin();
+            return;
+        }
+        if (phase == Phase.Win || phase == Phase.Lose)
+        {
+            if (Input.GetKeyDown(KeyCode.Return)) Begin();
             return;
         }
 
@@ -103,23 +119,25 @@ public sealed class ThirdPersonGame : MonoBehaviour
         float dt = Time.deltaTime;
         GetInput(dt);
         Move(dt);
-        player.Pose(velocity, AimRotation(), crouched, sprint, dt);
-        LookCamera(false, false);
+        player.Pose(velocity, AimRotation(), crouched, sprint, dt, aim);
+        roundTime += dt;
+        shownHealth = Mathf.MoveTowards(shownHealth, player.Health / (float)player.MaxHealth, dt * .32f);
+        LookCamera(false);
+        UpdatePlayerFeedback(dt);
         FirePlayer();
         UpdateBots(dt);
         TickProjectiles(dt);
         if (player.Health == 0) SetPhase(Phase.Lose);
-        else if (eliminated == OppositionCount) SetPhase(Phase.Win);
-    }
-
-    void LateUpdate()
-    {
-        if (phase == Phase.Title) LookCamera(true, false);
+        else if (bots.Count == 0) SetPhase(Phase.Win);
     }
 
     void Begin()
     {
-        foreach (var bot in bots) Destroy(bot.Fighter.gameObject);
+        foreach (var fighter in GetComponentsInChildren<HarborFighter>(true))
+        {
+            fighter.gameObject.SetActive(false);
+            Destroy(fighter.gameObject);
+        }
         bots.Clear();
         foreach (var projectile in projectiles) Destroy(projectile.Trail.gameObject);
         projectiles.Clear();
@@ -136,38 +154,75 @@ public sealed class ThirdPersonGame : MonoBehaviour
         aim = crouched = sprint = false;
         automatic = true;
         shoulder = 1f;
-        eliminated = 0;
-        reinforcementAt = 0f;
+        aimBlend = sprintBlend = cameraBank = pitchRecovery = yawRecovery = 0f;
+        roundTime = hitNoticeUntil = 0f;
+        firedRounds = landedRounds = 0;
+        shownHealth = 1f;
+        bufferedShotUntil = -1f;
+        roundRevealedAt = Time.unscaledTime;
+        openingExitAt = -1f;
+        cameraMotion = stride = 0f;
+        muzzleBlocked = lastKnockdown = lastHeadshot = false;
+        impacts.Clear();
+        masonryDust.Clear();
         SetPhase(Phase.Play);
-        SpawnTeam(0);
+        for (int i = 0; i < opponentSpawns.Length; i++)
+            SpawnOpponent(opponentSpawns[i], i);
         player.Pose(Vector3.zero, AimRotation(), false, false, Time.deltaTime);
-        LookCamera(false, true);
+        LookCamera(true);
     }
 
     void SetPhase(Phase next)
     {
         phase = next;
+        bool title = next == Phase.Title;
+        openingView.enabled = title;
+        view.enabled = !title;
+        if (title)
+        {
+            titleOpened = Time.unscaledTime;
+            openingExitAt = -1f;
+        }
+        else if (phase == Phase.Win || phase == Phase.Lose)
+        {
+            foreach (var projectile in projectiles) Destroy(projectile.Trail.gameObject);
+            projectiles.Clear();
+        }
         bool active = phase == Phase.Play;
         Cursor.lockState = active ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !active;
         foreach (var bot in bots)
         {
             var agent = bot.Fighter.Agent;
-            if (agent.isOnNavMesh) agent.isStopped = !active;
+            if (agent.enabled && agent.isOnNavMesh) agent.isStopped = !active;
         }
-        if (!active && modelHidden)
+        SetSoundPhase(next);
+        if (next == Phase.Pause)
         {
-            modelHidden = false;
-            aim = false;
-            player.ShowModel(true);
-            LookCamera(false, true);
+            savedTimeScale = Time.timeScale;
+            Time.timeScale = 0f;
         }
+        else if (Time.timeScale == 0f)
+            Time.timeScale = savedTimeScale;
+    }
+
+    void OnDestroy()
+    {
+        if (phase == Phase.Pause) Time.timeScale = savedTimeScale;
+        if (dustMaterial != null) Destroy(dustMaterial);
+        if (dustShape != null) Destroy(dustShape);
     }
 
     void GetInput(float dt)
     {
         aim = Input.GetMouseButton(1);
-        if (Input.GetKeyDown(KeyCode.V)) automatic = !automatic;
+        if (Input.GetKeyDown(KeyCode.V))
+        {
+            automatic = !automatic;
+            bufferedShotUntil = -1f;
+        }
+        if (!automatic && Input.GetMouseButtonDown(0))
+            bufferedShotUntil = Time.time + TapWindow;
         if (Input.GetKeyDown(KeyCode.Q)) shoulder = -shoulder;
         if (Input.GetKeyDown(KeyCode.C))
         {
@@ -180,12 +235,13 @@ public sealed class ThirdPersonGame : MonoBehaviour
             }
             else crouched = true;
         }
-        float sensitivity = aim ? 1.18f : 2.15f;
+        float sensitivity = (aim ? 1.18f : 2.15f) * mouseScale;
         yaw += Input.GetAxis("Mouse X") * sensitivity;
         pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * sensitivity, -68f, 62f);
-        recoilPitch = Mathf.MoveTowards(recoilPitch, 0f, dt * (aim ? 11f : 14f));
-        recoilYaw = Mathf.MoveTowards(recoilYaw, 0f, dt * 8f);
-        spread = Mathf.MoveTowards(spread, 0f, dt * 2.8f);
+        recoilPitch = Mathf.SmoothDamp(recoilPitch, 0f, ref pitchRecovery, aim ? .121f : .138f,
+            Mathf.Infinity, dt);
+        recoilYaw = Mathf.SmoothDamp(recoilYaw, 0f, ref yawRecovery, .145f, Mathf.Infinity, dt);
+        spread = Mathf.MoveTowards(spread, 0f, dt * 3.25f);
         hitFlash -= dt;
         damageFlash -= dt;
     }
@@ -201,8 +257,8 @@ public sealed class ThirdPersonGame : MonoBehaviour
             new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical")), 1f);
         var grounded = controller.isGrounded;
         sprint = !crouched && !aim && !player.Reloading && Input.GetKey(KeyCode.LeftShift) &&
-            Input.GetAxisRaw("Vertical") > 0f;
-        float speed = crouched ? 2.05f : aim ? 2.65f : sprint ? 6.6f : 4.65f;
+            Input.GetAxisRaw("Vertical") > 0f && !Input.GetMouseButton(0);
+        float speed = crouched ? 2.05f : aim ? 2.9f : sprint ? 6.6f : 4.65f;
         velocity = Vector3.MoveTowards(velocity, wish * speed, dt * (grounded ? 24f : 7f));
         if (grounded && fall < 0f) fall = -2f;
         if (grounded && !crouched && Input.GetKeyDown(KeyCode.Space)) fall = 5.1f;
@@ -210,45 +266,46 @@ public sealed class ThirdPersonGame : MonoBehaviour
         controller.Move((velocity + Vector3.up * fall) * dt);
     }
 
-    void LookCamera(bool title, bool snap)
+    void LookCamera(bool snap)
     {
-        var rotation = AimRotation();
-        Vector3 position;
-        float fov;
-        if (title)
-        {
-            Vector3 pivot = player.transform.position + Vector3.up * 1.05f;
-            float angle = spawnYaw + 123f + 7f * Mathf.Sin(Time.unscaledTime * 0.45f);
-            position = pivot + Quaternion.Euler(0f, angle, 0f) * new Vector3(-0.43f, 0.39f, -3.25f);
-            rotation = Quaternion.LookRotation(pivot - position + Vector3.right * 0.65f);
-            fov = 48f;
-        }
-        else if (aim)
-        {
-            // Camera stays on the sight axis whilst visual recoil nudges the rifle underneath it.
-            position = player.Sight - rotation * Vector3.forward * 0.265f;
-            if (Physics.Linecast(player.Eye, position, out var wall, EnvironmentMask, QueryTriggerInteraction.Ignore))
-                position = wall.point + wall.normal * 0.05f;
-            fov = 43f;
-        }
-        else
-        {
-            Vector3 pivot = player.Eye - Vector3.up * 0.06f;
-            Vector3 offset = rotation * new Vector3(0.72f * shoulder, 0.23f, -2.93f);
-            if (Physics.SphereCast(pivot, 0.15f, offset.normalized, out var wall, offset.magnitude,
-                    EnvironmentMask, QueryTriggerInteraction.Ignore))
-                offset = offset.normalized * Mathf.Max(0.06f, wall.distance - 0.08f);
-            position = pivot + offset;
-            fov = sprint ? 68f : 61f;
-        }
-        float blend = snap ? 1f : 1f - Mathf.Exp(-Time.deltaTime * (title ? 8f : 24f));
-        view.transform.SetPositionAndRotation(Vector3.Lerp(view.transform.position, position, blend), rotation);
+        float dt = Time.deltaTime;
+        aimBlend = snap ? (aim ? 1f : 0f) : Mathf.MoveTowards(aimBlend, aim ? 1f : 0f, dt * (aim ? 7.8f : 6.3f));
+        sprintBlend = snap ? (sprint ? 1f : 0f) : Mathf.MoveTowards(sprintBlend, sprint ? 1f : 0f, dt * 5.5f);
+        float sight = Mathf.SmoothStep(0f, 1f, aimBlend);
+        float strafe = Vector3.Dot(velocity, player.transform.right);
+        cameraBank = snap ? 0f : Mathf.Lerp(cameraBank, Mathf.Clamp(strafe * -.24f, -1.2f, 1.2f) * (1f - sight * .7f),
+            1f - Mathf.Exp(-10f * dt));
+        var rotation = AimRotation() * Quaternion.Euler(0f, 0f, cameraBank);
+        Vector3 pivot = player.Eye - Vector3.up * .093f;
+        float offsetX = Mathf.Lerp(.78f, .60f, sight);
+        Vector3 offset = rotation * new Vector3(offsetX * shoulder,
+            Mathf.Lerp(.24f, .106f, sight), Mathf.Lerp(-2.64f - .16f * sprintBlend, -1.59f, sight));
+        if (Physics.SphereCast(pivot, .15f, offset.normalized, out var wall, offset.magnitude,
+                EnvironmentMask, QueryTriggerInteraction.Ignore))
+            offset = offset.normalized * Mathf.Max(.11f, wall.distance - .07f);
+        Vector3 position = pivot + offset + view.transform.up * cameraMotion;
+        float fov = Mathf.Lerp(57f + 8f * sprintBlend, 40f, sight);
+        float blend = snap ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 23f);
+        Vector3 smoothed = Vector3.Lerp(view.transform.position, position, blend);
+        Vector3 pivotToCamera = smoothed - player.Eye;
+        if (Physics.SphereCast(player.Eye, .10f, pivotToCamera.normalized, out var obstruction,
+                pivotToCamera.magnitude, EnvironmentMask, QueryTriggerInteraction.Ignore))
+            smoothed = player.Eye + pivotToCamera.normalized * Mathf.Max(.08f, obstruction.distance - .03f);
+        view.transform.SetPositionAndRotation(smoothed, rotation);
         view.fieldOfView = Mathf.Lerp(view.fieldOfView, fov, blend);
-        if (modelHidden != aim)
-        {
-            modelHidden = aim;
-            player.ShowModel(!aim);
-        }
+    }
+
+    void SpawnOpponent(Transform marker, int number)
+    {
+        Vector3 toward = Vector3.ProjectOnPlane(player.transform.position - marker.position, Vector3.up);
+        Quaternion rotation = toward.sqrMagnitude > .01f ? Quaternion.LookRotation(toward) : marker.rotation;
+        var fighter = Instantiate(opponent, marker.position, rotation, transform);
+        fighter.name = "Kite-04 / " + (number + 1);
+        fighter.ResetLoadout(90);
+        fighter.Agent.speed = 2.8f + number * .13f;
+        if (number % 2 == 1) fighter.UseAlternatePalette();
+        bots.Add(new Bot { Fighter = fighter, Anchor = marker.position,
+            FireAt = Time.time + .9f + number * .23f, Waypoint = number * 2 });
     }
 
     float Cone => (aim ? 0.17f : 0.85f) * (crouched ? 0.65f : 1f)
@@ -256,13 +313,17 @@ public sealed class ThirdPersonGame : MonoBehaviour
 
     void FirePlayer()
     {
-        bool trigger = automatic ? Input.GetMouseButton(0) : Input.GetMouseButtonDown(0);
+        bool trigger = automatic ? Input.GetMouseButton(0) : Time.time <= bufferedShotUntil;
         if (Input.GetKeyDown(KeyCode.R) || (trigger && player.Ammo == 0))
         {
-            player.StartReload();
+            if (player.StartReload()) bufferedShotUntil = -1f;
             return;
         }
-        if (!trigger || sprint || !player.TryFire()) return;
+        if (!trigger || sprint || sprintBlend > .59f || muzzleBlocked || !player.TryFire()) return;
+
+        bufferedShotUntil = -1f;
+        firedRounds++;
+        cameraMotion = aim ? .028f : .039f;
 
         var ray = view.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         Vector3 target = ray.GetPoint(ZeroRange);
@@ -271,9 +332,11 @@ public sealed class ThirdPersonGame : MonoBehaviour
         Launch(player, target, Cone, true);
 
         float stability = (aim ? 0.7f : 1f) * (crouched ? 0.68f : 1f);
-        spread = Mathf.Min(2.5f, spread + 0.35f * stability);
-        recoilPitch = Mathf.Min(9f, recoilPitch + Random.Range(1.45f, 2.05f) * stability);
-        recoilYaw += Random.Range(-0.72f, 0.72f) * stability;
+        spread = Mathf.Min(2.4f, spread + .34f * stability);
+        recoilPitch = Mathf.Min(7.2f, recoilPitch + Random.Range(1.22f, 1.68f) * stability);
+        pitchRecovery *= .35f;
+        recoilYaw += Random.Range(-.65f, .65f) * stability;
+        yawRecovery *= .55f;
     }
 
     void Launch(HarborFighter shooter, Vector3 target, float cone, bool friendly)
@@ -281,7 +344,8 @@ public sealed class ThirdPersonGame : MonoBehaviour
         Vector3 origin = shooter.Muzzle;
         Vector3 barrel = shooter.Chest;
         Vector3 barrelToMuzzle = origin - barrel;
-        if (FirstHit(barrel, barrelToMuzzle.normalized, barrelToMuzzle.magnitude, shooter, out _))
+        if (Physics.Raycast(barrel, barrelToMuzzle.normalized, barrelToMuzzle.magnitude,
+                EnvironmentMask, QueryTriggerInteraction.Ignore))
             return;
 
         Vector3 direction = target - origin;
@@ -295,11 +359,12 @@ public sealed class ThirdPersonGame : MonoBehaviour
 
         var trace = new GameObject("Tracer").AddComponent<LineRenderer>();
         trace.sharedMaterial = tracerMaterial;
-        trace.startWidth = 0.022f;
-        trace.endWidth = 0.006f;
+        trace.startWidth = friendly ? .009f : .011f;
+        trace.endWidth = .0014f;
+        trace.enabled = friendly || Random.value < .47f;
         trace.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         trace.receiveShadows = false;
-        trace.startColor = friendly ? new Color(1f, 0.79f, 0.34f) : new Color(1f, 0.36f, 0.23f);
+        trace.startColor = friendly ? new Color(1f, .84f, .59f, .91f) : new Color(1f, .55f, .35f, .69f);
         trace.endColor = new Color(trace.startColor.r, trace.startColor.g, trace.startColor.b, 0.12f);
         trace.SetPosition(0, origin);
         trace.SetPosition(1, origin);
@@ -344,7 +409,7 @@ public sealed class ThirdPersonGame : MonoBehaviour
                 continue;
             }
             shot.Trail.SetPosition(0, next);
-            shot.Trail.SetPosition(1, Vector3.MoveTowards(next, shot.Position, 2.6f));
+            shot.Trail.SetPosition(1, Vector3.MoveTowards(next, shot.Position, shot.Owner == player ? 1.58f : 1.18f));
             shot.Position = next;
             shot.Velocity += gravity * dt;
         }
@@ -363,56 +428,34 @@ public sealed class ThirdPersonGame : MonoBehaviour
         {
             bool friendly = shot.Owner == player;
             if ((target == player) == friendly) return;
-            int damage = friendly ? Mathf.RoundToInt(Mathf.Lerp(34f, 23f, (shot.Travel - 22f) / 83f)) : 14;
-            if (target.IsHeadshot(hit.point)) damage *= 2;
+            bool headshot = target.IsHeadshot(hit.point);
+            int damage = friendly ? Mathf.RoundToInt(Mathf.Lerp(37f, 28f, (shot.Travel - 18f) / 70f)) : 12;
+            if (headshot) damage *= 2;
             bool down = target.Damage(damage);
-            if (target == player) damageFlash = 0.32f;
+            if (target == player)
+                ReportDamage(shot.Owner.transform.position);
             else
             {
-                hitFlash = down ? 0.28f : 0.16f;
+                landedRounds++;
+                hitFlash = down ? .32f : .21f;
+                hitNoticeUntil = Time.time + (down ? .66f : headshot ? .40f : .29f);
+                lastHeadshot = headshot;
+                lastKnockdown = down;
+                sound.Confirm(headshot, down);
                 if (down)
                 {
                     bots.RemoveAll(bot => bot.Fighter == target);
-                    eliminated++;
-                    Destroy(target.gameObject);
+                    target.KnockDown(shot.Velocity.normalized);
                 }
             }
         }
-        var spark = new GameObject("Impact").AddComponent<LineRenderer>();
-        spark.sharedMaterial = tracerMaterial;
-        spark.startColor = target == null ? new Color(1f, 0.79f, 0.49f) : new Color(1f, 0.94f, 0.80f);
-        spark.endColor = new Color(1f, 0.78f, 0.5f, 0.1f);
-        spark.startWidth = 0.045f;
-        spark.endWidth = 0f;
-        spark.SetPosition(0, hit.point + hit.normal * 0.012f);
-        spark.SetPosition(1, hit.point + hit.normal * 0.29f);
-        Destroy(spark.gameObject, 0.075f);
-    }
-
-    void SpawnTeam(int team)
-    {
-        for (int i = 0; i < TeamSize; i++)
-        {
-            int index = (i * 2 + team) % patrolPoints.Length;
-            Vector3 start = patrolPoints[index].position;
-            var fighter = Instantiate(opponent, start, Quaternion.identity);
-            fighter.name = "Vivi · " + (i + 1 + team * TeamSize).ToString("00");
-            fighter.ResetLoadout(90);
-            var bot = new Bot { Fighter = fighter, Waypoint = (index + 3) % patrolPoints.Length,
-                FireAt = Time.time + Random.Range(0.55f, 1.45f) };
-            bots.Add(bot);
-            if (fighter.Agent.isOnNavMesh) fighter.Agent.SetDestination(patrolPoints[bot.Waypoint].position);
-        }
+        bool metalTarget = target != null && target.IsMechanical;
+        sound.Impact(hit.point, target != null && !metalTarget);
+        ShowImpact(hit, target != null && !metalTarget, metalTarget);
     }
 
     void UpdateBots(float dt)
     {
-        if (bots.Count == 0 && eliminated == TeamSize)
-        {
-            if (reinforcementAt == 0f) reinforcementAt = Time.time + 2f;
-            if (Time.time >= reinforcementAt) SpawnTeam(1);
-        }
-
         foreach (var bot in bots)
         {
             var fighter = bot.Fighter;
@@ -429,7 +472,12 @@ public sealed class ThirdPersonGame : MonoBehaviour
             if (now >= bot.ThinkAt)
             {
                 bot.ThinkAt = now + Random.Range(0.23f, 0.37f);
-                if (visible)
+                if (Vector3.Distance(fighter.transform.position, bot.Anchor) > 12f)
+                {
+                    bot.Cover = -1;
+                    agent.SetDestination(bot.Anchor);
+                }
+                else if (visible)
                 {
                     if (now >= bot.RelocateAt && distance <= 28f)
                     {
@@ -448,8 +496,15 @@ public sealed class ThirdPersonGame : MonoBehaviour
                     if (bot.Cover < 0 || (now >= bot.PeekAt && !fighter.Reloading))
                     {
                         bot.Cover = -1;
-                        bot.Waypoint = (bot.Waypoint + 1) % patrolPoints.Length;
-                        agent.SetDestination(patrolPoints[bot.Waypoint].position);
+                        int next = (bot.Waypoint + 1) % patrolPoints.Length;
+                        for (int attempts = 0; attempts < patrolPoints.Length; attempts++)
+                        {
+                            if (Vector3.Distance(bot.Anchor, patrolPoints[next].position) < 9f) break;
+                            next = (next + 1) % patrolPoints.Length;
+                        }
+                        bot.Waypoint = next;
+                        agent.SetDestination(Vector3.Distance(bot.Anchor, patrolPoints[next].position) < 9f
+                            ? patrolPoints[next].position : bot.Anchor);
                     }
                 }
             }
@@ -461,16 +516,16 @@ public sealed class ThirdPersonGame : MonoBehaviour
                     Quaternion.LookRotation(flat), 1f - Mathf.Exp(-12f * dt));
             Quaternion pose = aimDirection.sqrMagnitude > 0.04f ? Quaternion.LookRotation(aimDirection) : fighter.transform.rotation;
             bool low = bot.Cover >= 0 && !agent.pathPending && agent.remainingDistance < 0.45f && !visible;
-            fighter.Pose(agent.velocity, pose, low, false, dt);
+            fighter.Pose(agent.velocity, pose, low, false, dt, visible);
 
             if (fighter.Ammo == 0) fighter.StartReload();
-            if (!visible || now - bot.SeenAt < 0.46f || now < bot.FireAt || !fighter.TryFire()) continue;
-            Launch(fighter, player.Chest + velocity * (distance / BulletSpeed * 0.23f),
-                agent.velocity.sqrMagnitude > 2f ? 4.4f : 2.9f, false);
+            if (!visible || now - bot.SeenAt < .66f || now < bot.FireAt || !fighter.TryFire()) continue;
+            Launch(fighter, player.Chest + velocity * (distance / BulletSpeed * .18f),
+                agent.velocity.sqrMagnitude > 2f ? 4.6f : 3.35f, false);
             if (++bot.Burst >= 3)
             {
                 bot.Burst = 0;
-                bot.FireAt = now + Random.Range(1.05f, 1.85f);
+                bot.FireAt = now + Random.Range(1.42f, 2.1f);
             }
             else bot.FireAt = now + 0.17f;
         }
@@ -488,7 +543,7 @@ public sealed class ThirdPersonGame : MonoBehaviour
             if (i == bot.Cover || bots.Exists(other => other != bot && other.Cover == i)) continue;
             Vector3 point = coverPoints[i].position;
             float distance = Vector3.Distance(from, point);
-            if (distance > 16f || distance < 1.8f) continue;
+            if (distance > 13f || distance < 1.8f || Vector3.Distance(bot.Anchor, point) > 12f) continue;
             bool screened = Physics.Linecast(player.Eye, point + Vector3.up * 0.9f, EnvironmentMask,
                 QueryTriggerInteraction.Ignore);
             float score = distance + (screened ? 0f : 5f);
@@ -503,99 +558,4 @@ public sealed class ThirdPersonGame : MonoBehaviour
         agent.SetDestination(coverPoints[best].position);
     }
 
-    void OnGUI()
-    {
-        label ??= new GUIStyle(GUI.skin.label) { fontSize = 17, normal = { textColor = Color.white } };
-        heading ??= new GUIStyle(label) { fontSize = 42, fontStyle = FontStyle.Bold };
-        centered ??= new GUIStyle(label) { alignment = TextAnchor.MiddleCenter };
-        float s = Mathf.Clamp(Screen.height / 800f, 0.55f, 2f);
-        var matrix = GUI.matrix;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
-        float w = Screen.width / s, h = Screen.height / s;
-
-        if (phase == Phase.Title)
-        {
-            float left = w * 0.065f;
-            float top = h * 0.29f;
-            Panel(new Rect(left - 17f, top - 12f, 374f, 209f));
-            GUI.Label(new Rect(left, top, 330f, 27f), "THIRD-PERSON SHOOTER", label);
-            GUI.Label(new Rect(left, top + 25f, 340f, 59f), "Harbor District", heading);
-            GUI.Label(new Rect(left, top + 104f, 345f, 27f), "Enter / Click  ·  Start patrol", label);
-            GUI.Label(new Rect(left, top + 142f, 350f, 32f), "WASD  Move    RMB  ADS    LMB  Fire", label);
-            GUI.Label(new Rect(left, h - 44f, 380f, 27f), "Animations  © UTJ/UCL", label);
-        }
-        else
-        {
-            Panel(new Rect(22f, 22f, 222f, 68f));
-            GUI.Label(new Rect(35f, 28f, 195f, 25f), "HEALTH  " + player.Health, label);
-            RectFill(new Rect(35f, 55f, 195f, 4f), new Color(0.31f, 0.4f, 0.46f));
-            RectFill(new Rect(35f, 55f, 195f * player.Health / 100f, 4f), new Color(0.42f, 0.89f, 0.83f));
-            GUI.Label(new Rect(35f, 61f, 202f, 23f), "Opponents  " + (OppositionCount - eliminated), label);
-
-            Panel(new Rect(w - 240f, h - 99f, 218f, 76f));
-            GUI.Label(new Rect(w - 225f, h - 92f, 191f, 27f),
-                "HBR-30   ·   " + (automatic ? "AUTO" : "SEMI"), label);
-            GUI.Label(new Rect(w - 225f, h - 67f, 197f, 31f),
-                player.Reloading ? "Reloading" : player.Ammo.ToString("00") + "  /  " + player.Reserve, label);
-            if (player.Reloading)
-                RectFill(new Rect(w - 225f, h - 40f, 185f * player.ReloadProgress, 3f), new Color(0.43f, 0.9f, 0.82f));
-            if (phase == Phase.Play)
-            {
-                DrawReticle(w / 2f, h / 2f);
-                if (reinforcementAt > Time.time && bots.Count == 0)
-                    GUI.Label(new Rect(w / 2f - 130f, 40f, 260f, 30f), "Reinforcements incoming", centered);
-                if (damageFlash > 0f)
-                {
-                    Color warn = new Color(0.95f, 0.29f, 0.23f, damageFlash * 1.25f);
-                    RectFill(new Rect(0f, 0f, w, 5f), warn);
-                    RectFill(new Rect(0f, h - 5f, w, 5f), warn);
-                }
-            }
-            else
-            {
-                Panel(new Rect(w / 2f - 196f, h / 2f - 71f, 392f, 142f));
-                string status = phase == Phase.Win ? "District secured" : phase == Phase.Lose ? "Patrol down" : "Paused";
-                GUI.Label(new Rect(w / 2f - 192f, h / 2f - 54f, 384f, 40f), status, centered);
-                string help = phase == Phase.Pause
-                    ? "Esc  Resume    R  Reload    V  Fire mode\nC  Crouch    Q  Shoulder    Shift  Sprint"
-                    : "Enter / Click  ·  Patrol again";
-                GUI.Label(new Rect(w / 2f - 192f, h / 2f - 12f, 384f, 62f), help, centered);
-            }
-        }
-
-        GUI.matrix = matrix;
-    }
-
-    void DrawReticle(float x, float y)
-    {
-        float gap = 4f + Cone * 3f;
-        Color ink = new Color(0.96f, 0.99f, 1f, 0.91f);
-        if (aim) RectFill(new Rect(x - 1f, y - 1f, 2f, 2f), new Color(1f, 0.43f, 0.24f));
-        else if (!sprint)
-        {
-            RectFill(new Rect(x - gap - 7f, y - 0.6f, 7f, 1.2f), ink);
-            RectFill(new Rect(x + gap, y - 0.6f, 7f, 1.2f), ink);
-            RectFill(new Rect(x - 0.6f, y - gap - 7f, 1.2f, 7f), ink);
-            RectFill(new Rect(x - 0.6f, y + gap, 1.2f, 7f), ink);
-        }
-        if (hitFlash <= 0f) return;
-        var previous = GUI.matrix;
-        GUIUtility.RotateAroundPivot(45f, new Vector2(x, y));
-        Color hit = hitFlash > 0.16f ? new Color(1f, 0.48f, 0.31f) : ink;
-        RectFill(new Rect(x - 15f, y - 1f, 8f, 2f), hit);
-        RectFill(new Rect(x + 7f, y - 1f, 8f, 2f), hit);
-        RectFill(new Rect(x - 1f, y - 15f, 2f, 8f), hit);
-        RectFill(new Rect(x - 1f, y + 7f, 2f, 8f), hit);
-        GUI.matrix = previous;
-    }
-
-    static void Panel(Rect rect) => RectFill(rect, new Color(0.031f, 0.064f, 0.089f, 0.87f));
-
-    static void RectFill(Rect rect, Color color)
-    {
-        Color before = GUI.color;
-        GUI.color = color;
-        GUI.DrawTexture(rect, Texture2D.whiteTexture);
-        GUI.color = before;
-    }
 }
