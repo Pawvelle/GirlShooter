@@ -72,11 +72,24 @@ Shader "GirlShooter/Canister Blast"
                 half radius = length(q);
                 half alpha;
                 half3 color;
-                if (_Style > 4.5)
+                if (_Style > 6.5)
                 {
-                    half uneven = radius - Noise(q*3.92 + age)*.14;
-                    alpha = (1.0-smoothstep(.36,.93,uneven)) * (1.0-smoothstep(.22,1.0,age));
-                    color = lerp(half3(1.9,.43,.035),half3(8.0,6.5,3.9),1.0-smoothstep(.26,.77,uneven));
+                    half taper = lerp(.17,.65,saturate(q.y*.5+.5));
+                    alpha = (1.0-smoothstep(taper*.35,taper,abs(q.x)))
+                          * (1.0-smoothstep(.37,.98,abs(q.y)))
+                          * (1.0-smoothstep(.12,1.0,age));
+                    color = lerp(half3(2.4,.51,.047),half3(7.2,4.9,2.04),1.0-age);
+                }
+                else if (_Style > 4.5)
+                {
+                    // Coordinate-aligned wedges turn the ignition into a short, legible flash.
+                    half ray = max(abs(q.x), abs(q.y)) - min(abs(q.x),abs(q.y))*2.35;
+                    half diagonal = abs(q.x+q.y)*.48 - abs(q.x-q.y)*1.63;
+                    half points = max(ray, diagonal*.72);
+                    half edge = .29 + max(0.0, points)*.80 + (Noise(q*8.2)-.5)*.10;
+                    alpha = (1.0-smoothstep(edge-.06,edge+.02,radius))
+                          * (1.0-smoothstep(.11,1.0,age));
+                    color = lerp(half3(2.5,.52,.031),half3(9.0,7.8,4.7),1.0-smoothstep(.11,.55,radius));
                 }
                 else if (_Style > 3.5)
                 {
@@ -94,24 +107,24 @@ Shader "GirlShooter/Canister Blast"
                 {
                     float2 flow = q * 2.5 + float2(age*.57, -age*.89);
                     half lobes = Noise(flow)*.63 + Noise(flow*2.18+13.3)*.24 + Noise(flow*4.29-5.4)*.13;
-                    half volume = 1.0 - radius + (lobes-.5)*.53;
-                    half3 n = normalize(float3(q.x,q.y,sqrt(saturate(1.0-dot(q,q)))));
-                    half light = saturate(dot(n,input.viewLight)*.54+.46);
+                    half volume = .92 - radius + (lobes-.48)*.93;
+                    half3 n = normalize(float3(q.x + (lobes-.5)*.45,q.y,sqrt(saturate(1.0-dot(q,q)))));
+                    half light = saturate(dot(n,input.viewLight)*.63+.33);
                     if (_Style < .5)
                     {
-                        half hot = saturate((volume-.21)*1.62 + (lobes-.38)*1.31 - age*.82);
-                        color = lerp(half3(.76,.074,.009),half3(5.3,3.39,1.01),hot*hot);
-                        color += half3(.41,.10,.012) * light;
-                        alpha = smoothstep(.02,.24,volume) * (1.0-smoothstep(.48,1.0,age));
+                        half hot = (volume-.21)*1.30 + (lobes-.38)*1.52 - age*.77;
+                        half3 orange = lerp(half3(.42,.035,.010),half3(3.0,.54,.044),smoothstep(.01,.33,hot));
+                        color = lerp(orange,half3(6.1,3.8,1.27),smoothstep(.39,.72,hot));
+                        alpha = smoothstep(.02,.19,volume) * (1.0-smoothstep(.39,1.0,age));
                     }
                     else
                     {
                         half dust = step(1.5,_Style);
-                        half3 shadow = lerp(half3(.037,.041,.047), half3(.25,.21,.16), dust);
-                        half3 sun = lerp(half3(.31,.29,.25),half3(.57,.47,.34),dust);
+                        half3 shadow = lerp(half3(.025,.028,.034), half3(.25,.21,.16), dust);
+                        half3 sun = lerp(half3(.34,.33,.30),half3(.57,.47,.34),dust);
                         color = lerp(shadow,sun,saturate(light*.74 + lobes*.34));
                         half fade = smoothstep(0.0,.17,age) * (1.0-smoothstep(.35,1.0,age));
-                        alpha = smoothstep(.02,.43,volume) * fade * lerp(.84,.54,dust);
+                        alpha = smoothstep(.04,.37,volume) * fade * lerp(.84,.54,dust);
                     }
                 }
                 alpha *= intersection * input.color.a;

@@ -23,6 +23,12 @@ public static partial class HarborStage
     [MenuItem("GirlShooter/Rebuild Harbor Art")]
     public static void BuildArt() => Build(rebuildCombatAssets: false);
 
+    public static void BuildArtAndLocomotion()
+    {
+        TacticalAnimationBuilder.BuildAll();
+        BuildArt();
+    }
+
     static void Build(bool rebuildCombatAssets)
     {
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
@@ -163,6 +169,27 @@ public static partial class HarborStage
         fighter.transform.localScale = Vector3.one * 1.07f;
         var headBone = rig.GetBoneTransform(HumanBodyBones.Head);
         if (headBone != null) headBone.localScale = Vector3.one * 0.93f;
+        var vrm = fighter.GetComponent<UniVRM10.Vrm10Instance>();
+        if (vrm != null && headBone != null)
+        {
+            foreach (var spring in vrm.SpringBone.Springs)
+            {
+                var rootJoint = spring.Joints.FirstOrDefault(j => j != null);
+                if (rootJoint == null || !rootJoint.name.StartsWith("HairJoint-", StringComparison.Ordinal))
+                    continue;
+
+                // The fringe follows the head; the long back locks retain visible lag.
+                bool fringe = Vector3.Dot(rootJoint.transform.position - headBone.position,
+                    fighter.transform.forward) > .016f;
+                spring.Center = fringe ? headBone : fighter.transform;
+                foreach (var joint in spring.Joints)
+                {
+                    if (joint == null) continue;
+                    joint.m_dragForce = fringe ? .79f : .60f;
+                    joint.m_stiffnessForce = fringe ? 2.95f : 1.70f;
+                }
+            }
+        }
         var hipsBone = rig.GetBoneTransform(HumanBodyBones.Hips);
         foreach (var smr in rig.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
@@ -462,7 +489,7 @@ public static partial class HarborStage
                 else if (n.Contains("Mat_Leather"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_Leather", 2, Texture2D.whiteTexture, fabricNrm,
-                        new Color(0.06f, 0.065f, 0.08f), new Color(0.24f, 0.26f, 0.32f), 0.68f, 0.14f, 0.30f, rimSilver, 0f, 0.1f);
+                        new Color(0.06f, 0.065f, 0.08f), new Color(0.24f, 0.26f, 0.32f), 0.43f, 0.08f, 0.22f, rimSilver, 0f, 0.1f);
                 }
                 else if (n.Contains("Mat_CrimsonAccent"))
                 {
@@ -569,10 +596,10 @@ public static partial class HarborStage
         cShape.radius = 0.005f;
         casings.GetComponent<ParticleSystemRenderer>().sharedMaterial = art.Tracer;
 
-        var right = NewGroup("Trigger wrist", rifle, new Vector3(0.044f, -0.092f, -0.078f));
-        right.localRotation = Quaternion.Euler(6f, -4f, -6f);
-        var left = NewGroup("Support wrist", rifle, new Vector3(-0.088f, -0.098f, 0.145f));
-        left.localRotation = Quaternion.Euler(-8f, 28f, 8f);
+        var right = NewGroup("Trigger wrist", rifle, new Vector3(.031f, -.100f, -.079f));
+        right.localRotation = Quaternion.Euler(-27f, -8f, 11f);
+        var left = NewGroup("Support wrist", rifle, new Vector3(-.054f, -.087f, .161f));
+        left.localRotation = Quaternion.Euler(-23f, 27f, 28f);
 
         return (rifle, muzzle, right, left, mag, lamp, flash, casings);
     }

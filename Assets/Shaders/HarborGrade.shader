@@ -124,7 +124,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
                     [unroll]
                     for (int x=0; x<2; x++)
                     {
-                        half2 data = tex2D(_HarborContact, location + float2(x,y)*_HarborContact_TexelSize.xy).rg;
+                        float2 data = tex2D(_HarborContact, location + float2(x,y)*_HarborContact_TexelSize.xy).rg;
                         float w = lerp(1-f.x,f.x,x) * lerp(1-f.y,f.y,y);
                         w *= saturate(1.0 - abs(center-data.g) / (.17 + center*.008));
                         sum += data.r*w;
@@ -220,22 +220,21 @@ Shader "Hidden/GirlShooter/HarborGrade"
             float4 _MainTex_TexelSize;
             float2 _ProjectionScale;
 
-            float EyeDepth(float2 uv)
+            float3 SamplePosition(float2 uv, float2 texel)
             {
-                return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,saturate(uv)));
+                // Point-sampled depth belongs to the texel centre. Using the unsnapped
+                // ray reconstructs a serrated plane on oblique walls and roads.
+                float2 pixel = clamp(floor(uv / texel), 0.0, 1.0 / texel - 1.0);
+                float2 sampleUv = (pixel + .5) * texel;
+                float depth = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, sampleUv));
+                return float3((sampleUv * 2.0 - 1.0) * _ProjectionScale, 1.0) * depth;
             }
 
-            float3 Position(float2 uv,float depth)
+            float3 AxisDelta(float2 uv, float2 axis, float2 texel, float3 center)
             {
-                return float3((uv*2.0-1.0)*_ProjectionScale,1.0)*depth;
-            }
-
-            float3 AxisDelta(float2 uv,float2 axis,float depth,float3 center)
-            {
-                float dp = EyeDepth(uv+axis);
-                float dm = EyeDepth(uv-axis);
-                return abs(dp-depth)<abs(dm-depth) ? Position(uv+axis,dp)-center
-                                                  : center-Position(uv-axis,dm);
+                float3 positive = SamplePosition(uv + axis, texel) - center;
+                float3 negative = center - SamplePosition(uv - axis, texel);
+                return abs(positive.z) < abs(negative.z) ? positive : negative;
             }
 
             half4 Contact(v2f_img input) : SV_Target
@@ -244,12 +243,12 @@ Shader "Hidden/GirlShooter/HarborGrade"
                 #if UNITY_UV_STARTS_AT_TOP
                 if (_MainTex_TexelSize.y < 0) uv.y=1.0-uv.y;
                 #endif
-                float z = EyeDepth(uv);
-                if (z > 37.0) return half4(0,z,0,1);
-                float3 center = Position(uv,z);
                 float2 px = abs(_MainTex_TexelSize.xy);
-                float3 dx = AxisDelta(uv,float2(px.x,0),z,center);
-                float3 dy = AxisDelta(uv,float2(0,px.y),z,center);
+                float3 center = SamplePosition(uv, px);
+                float z = center.z;
+                if (z > 37.0) return half4(0,z,0,1);
+                float3 dx = AxisDelta(uv, float2(px.x * 2.0, 0), px, center);
+                float3 dy = AxisDelta(uv, float2(0, px.y * 2.0), px, center);
                 float3 n = cross(dy,dx);
                 n *= rsqrt(max(1e-14,dot(n,n)));
                 float2 radius = .74 / max(.05,2.0*z*_ProjectionScale);
@@ -262,10 +261,12 @@ Shader "Hidden/GirlShooter/HarborGrade"
                 for(int i=0;i<8;i++)
                 {
                     float2 tap = uv + offsets[i]*radius;
-                    float3 delta = Position(tap,EyeDepth(tap))-center;
-                    float sq = dot(delta,delta);
-                    float angle = dot(delta,n)*rsqrt(max(sq,1e-5));
-                    hits += saturate((angle-.09)*2.2)*(1.0-smoothstep(.058,.50,sq));
+                    float3 delta = SamplePosition(tap, px) - center;
+                    float sq = dot(delta, delta);
+                    float above = dot(delta, n);
+                    float angle = above * rsqrt(max(sq, 1e-5));
+                    hits += saturate((angle - .09) * 2.2) * smoothstep(.012, .034, above)
+                          * (1.0 - smoothstep(.058, .50, sq));
                 }
                 return half4(saturate(hits*.205)*(1.0-smoothstep(16.0,37.0,z)),z,0,1);
             }

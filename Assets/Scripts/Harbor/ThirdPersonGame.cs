@@ -90,6 +90,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     int comboCount;
     float comboUntil;
     Vector3 velocity;
+    Vector3 locomotionVelocity;
 
     bool IsSliding => slideLeft > 0f;
     bool SlideReady => slideCooldown <= 0f;
@@ -185,7 +186,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
         GetInput(dt);
         Move(dt);
-        player.Pose(velocity, AimRotation(), crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
+        player.Pose(locomotionVelocity, AimRotation(), crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
         roundTime += dt;
         shownHealth = Mathf.MoveTowards(shownHealth, player.Health / (float)player.MaxHealth, dt * .35f);
         if (comboCount > 0 && Time.time > comboUntil) comboCount = 0;
@@ -225,7 +226,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         yaw = spawnYaw;
         pitch = 0f;
         fall = recoilPitch = recoilYaw = spread = hitFlash = damageFlash = 0f;
-        velocity = Vector3.zero;
+        velocity = locomotionVelocity = Vector3.zero;
         aim = crouched = sprint = firingInput = false;
         wasGrounded = true;
         automatic = true;
@@ -394,14 +395,17 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     Quaternion AimRotation() => Quaternion.Euler(pitch - recoilPitch, yaw + recoilYaw, 0f);
 
-    void Move(float dt)
+    void Move(float dt) => MoveCharacter(dt,
+        new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")));
+
+    void MoveCharacter(float dt, Vector2 axes)
     {
         controller.height = slideLeft > 0f ? 0.94f : crouched ? 1.24f : 1.70f;
         controller.center = Vector3.up * (controller.height * 0.5f);
         player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
         Vector3 wish = player.transform.rotation * Vector3.ClampMagnitude(
-            new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical")), 1f);
+            new Vector3(axes.x, 0f, axes.y), 1f);
         var grounded = controller.isGrounded;
         if (!wasGrounded && grounded && fall < -3f)
             player.NotifyLand(-fall);
@@ -409,7 +413,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
         // Shift + forward triggers sprint; firing smoothly switches to athletic combat run-and-gun!
         sprint = slideLeft <= 0f && !crouched && !aim && !player.Reloading && Input.GetKey(KeyCode.LeftShift) &&
-            Input.GetAxisRaw("Vertical") > 0f;
+            axes.y > 0f;
 
         if (dashLeft > 0f)
         {
@@ -428,7 +432,16 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         else
         {
             float speed = crouched ? 2.15f : aim ? 3.0f : (sprint ? (firingInput ? 5.65f : 6.85f) : 4.95f);
-            velocity = Vector3.MoveTowards(velocity, wish * speed, dt * (grounded ? 26f : 7.5f));
+            if (grounded)
+            {
+                float along = Vector3.Dot(velocity, wish);
+                Vector3 across = velocity - wish * along;
+                across = Vector3.MoveTowards(across, Vector3.zero, dt * 53f);
+                along = Mathf.MoveTowards(along, speed, dt * (along < 0f ? 58f : 33f));
+                velocity = across + wish * along;
+            }
+            else
+                velocity = Vector3.MoveTowards(velocity, wish * speed, dt * 7.5f);
         }
 
         if (grounded && fall < 0f) fall = -2f;
@@ -444,7 +457,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
                 fall = 5.25f;
         }
         fall -= 18f * dt;
+        Vector3 before = player.transform.position;
         controller.Move((velocity + Vector3.up * fall) * dt);
+        locomotionVelocity = Vector3.ProjectOnPlane(player.transform.position - before, Vector3.up) /
+            Mathf.Max(dt, .0001f);
     }
 
     void LookCamera(bool snap)

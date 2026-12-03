@@ -24,16 +24,20 @@ public static class HarborArtBenchmark
     static readonly List<long> drawSamples = new List<long>();
     static readonly List<long> triangleSamples = new List<long>();
     static readonly List<double> renderSamples = new List<double>();
-    static int smokeFrame;
+    static int smokeFrame, motionFrame;
+    static readonly List<string> motionTrace = new List<string>();
+    static MethodInfo moveCharacter;
+    static Transform leftShoe, rightShoe, triggerWrist, supportWrist, triggerSocket, supportSocket;
+    static float motionStartX, furthestRight, largestGripError;
     static HarborFighter player;
     static CharacterController controller;
     static Vector3 moveStart;
     static int startingAmmo;
     static int firstFrame, lastFrame;
-    static bool captured;
+    static bool captured, reloadCaptured;
     static float blastAt = -1f;
     static int blastFrame;
-    static readonly float[] BlastTimes = { .10f, .37f, .83f, 1.55f };
+    static readonly float[] BlastTimes = { .045f, .10f, .37f, .83f, 1.55f };
     static double previousFrame;
     static ThirdPersonGame game;
     static Camera camera;
@@ -102,8 +106,13 @@ public static class HarborArtBenchmark
             if (age < 70) return;
             if (smokeFrame == 0)
             {
-                SaveMetrics();
-                StartSmoke(frame);
+                if (motionFrame == 0)
+                {
+                    SaveMetrics();
+                    StartMotion(frame);
+                }
+                else if (StepMotion(frame - motionFrame))
+                    StartSmoke(frame);
             }
             else if (blastAt >= 0f)
             {
@@ -122,6 +131,11 @@ public static class HarborArtBenchmark
     static void CaptureViews()
     {
         string output = SessionState.GetString(OutputKey, "");
+        CaptureWall(output);
+        var fighter = (HarborFighter)GameField("player").GetValue(game);
+        Vector3 actor = fighter.transform.position;
+        Capture(output, "17-vesper-and-carbine", actor + new Vector3(1.45f, 1.40f, 1.88f),
+            actor + new Vector3(.02f, 1.22f, .06f), 31f);
         Capture(output, "00-game-camera", camera.transform.position,
             camera.transform.position + camera.transform.forward, camera.fieldOfView);
         Capture(output, "01-third-person", new Vector3(.44f, 1.87f, -24.0f),
@@ -154,6 +168,29 @@ public static class HarborArtBenchmark
             new Vector3(12.3f, 2.22f, 46.1f), 69f);
         Capture(output, "16-ferry-berth", new Vector3(20.1f, 4.18f, 53.4f),
             new Vector3(25.3f, .65f, 47.3f), 63f);
+    }
+
+    static void CaptureWall(string output)
+    {
+        var eye = new Vector3(12.65f, 1.7f, -15.6f);
+        var target = new Vector3(16.3f, 1.46f, -17.6f);
+        Capture(output, "wall-close", eye, target, 55f, 2304, 1296);
+        var sun = RenderSettings.sun;
+        var shadows = sun.shadows;
+        var grade = camera.GetComponent<HarborGrade>();
+        try
+        {
+            sun.shadows = LightShadows.None;
+            Capture(output, "wall-without-sun-shadows", eye, target, 55f, 2304, 1296);
+            sun.shadows = shadows;
+            grade.enabled = false;
+            Capture(output, "wall-without-grade", eye, target, 55f, 2304, 1296);
+        }
+        finally
+        {
+            sun.shadows = shadows;
+            grade.enabled = true;
+        }
     }
 
     static string Output => SessionState.GetString(OutputKey, "");
@@ -212,6 +249,58 @@ public static class HarborArtBenchmark
 
     static FieldInfo GameField(string name) => typeof(ThirdPersonGame).GetField(name, PrivateInstance);
 
+    static void StartMotion(int frame)
+    {
+        player = (HarborFighter)GameField("player").GetValue(game);
+        var rig = player.GetComponentInChildren<Animator>();
+        leftShoe = rig.GetBoneTransform(HumanBodyBones.LeftFoot);
+        rightShoe = rig.GetBoneTransform(HumanBodyBones.RightFoot);
+        triggerWrist = rig.GetBoneTransform(HumanBodyBones.RightHand);
+        supportWrist = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+        var rifle = player.transform.Find("HBR-30X Nocturne");
+        triggerSocket = rifle.Find("Trigger wrist");
+        supportSocket = rifle.Find("Support wrist");
+        moveCharacter = typeof(ThirdPersonGame).GetMethod("MoveCharacter", PrivateInstance);
+        motionStartX = furthestRight = player.transform.position.x;
+        motionTrace.Add("frame,input,root_x,left_x,left_y,right_x,right_y,trigger_error_m,support_error_m");
+        motionFrame = frame;
+        game.enabled = false;
+        Time.captureFramerate = 60;
+    }
+
+    static bool StepMotion(int frame)
+    {
+        float input = frame <= 24 ? 1f : frame <= 55 ? -1f : 0f;
+        var root = player.transform.position;
+        furthestRight = Mathf.Max(furthestRight, root.x);
+        float triggerError = Vector3.Distance(triggerSocket.position, triggerWrist.position);
+        float supportError = Vector3.Distance(supportSocket.position, supportWrist.position);
+        largestGripError = Mathf.Max(largestGripError, Mathf.Max(triggerError, supportError));
+        motionTrace.Add(FormattableString.Invariant(
+            $"{frame},{input:F0},{root.x:F4},{leftShoe.position.x:F4},{leftShoe.position.y:F4},{rightShoe.position.x:F4},{rightShoe.position.y:F4},{triggerError:F4},{supportError:F4}"));
+        if (frame is 17 or 39)
+        {
+            Capture(Output, frame == 17 ? "18-strafe-right" : "19-strafe-left",
+                root + new Vector3(2.12f, 1.64f, -2.93f), root + Vector3.up * .90f, 44f);
+        }
+        if (frame < 67)
+        {
+            moveCharacter.Invoke(game, new object[] {Time.deltaTime, new Vector2(input, 0f)});
+            var velocity = (Vector3)GameField("locomotionVelocity").GetValue(game);
+            player.Pose(velocity, player.transform.rotation, false, false, Time.deltaTime);
+            return false;
+        }
+
+        File.WriteAllLines(Path.Combine(Output, "strafe-trace.csv"), motionTrace);
+        Time.captureFramerate = 0;
+        game.enabled = true;
+        if (furthestRight - motionStartX < .80f || furthestRight - root.x < .80f)
+            throw new InvalidOperationException("The strafe sequence did not complete a left/right movement.");
+        if (largestGripError > .028f)
+            throw new InvalidOperationException($"Carbine lost hand contact in the strafe test ({largestGripError:F3} m).");
+        return true;
+    }
+
     static void StartSmoke(int frame)
     {
         typeof(ThirdPersonGame).GetMethod("Begin", PrivateInstance).Invoke(game, null);
@@ -258,11 +347,16 @@ public static class HarborArtBenchmark
                 throw new InvalidOperationException("The normal fire path did not consume ammo and spawn a projectile.");
             if (!player.StartReload())
                 throw new InvalidOperationException("Reload could not start after firing.");
-            Capture(Output, "05-motion-reload", camera.transform.position,
-                camera.transform.position + camera.transform.forward, camera.fieldOfView);
             return false;
         }
 
+        if (player.Reloading && !reloadCaptured && player.ReloadProgress >= .42f)
+        {
+            Vector3 actor = player.transform.position;
+            Capture(Output, "05-motion-reload", actor + new Vector3(.92f, 1.37f, 1.82f),
+                actor + new Vector3(.04f, 1.18f, .15f), 28f);
+            reloadCaptured = true;
+        }
         if (player.Reloading && frames < 250) return false;
         if (player.Ammo != startingAmmo)
             throw new InvalidOperationException("The live reload did not restore the magazine.");
@@ -279,6 +373,7 @@ public static class HarborArtBenchmark
         if (!canister.Exploded || canister.gameObject.activeSelf
             || Object.FindAnyObjectByType<HarborBlastVisuals>() == null)
             throw new InvalidOperationException("The canister did not trigger the visual blast from the damage path.");
+        Time.captureFramerate = 60;
         blastAt = Time.time;
     }
 
@@ -303,9 +398,9 @@ public static class HarborArtBenchmark
         return true;
     }
 
-    static void Capture(string output, string name, Vector3 position, Vector3 focus, float fov)
+    static void Capture(string output, string name, Vector3 position, Vector3 focus, float fov,
+        int width = 1280, int height = 720)
     {
-        const int width = 1280, height = 720;
         var previous = camera.targetTexture;
         var positionBefore = camera.transform.position;
         var rotationBefore = camera.transform.rotation;
@@ -342,6 +437,7 @@ public static class HarborArtBenchmark
 
     static void Finish(int code)
     {
+        Time.captureFramerate = 0;
         EditorApplication.update -= Tick;
         SessionState.EraseString(OutputKey);
         draws.Dispose();

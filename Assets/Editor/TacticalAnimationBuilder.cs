@@ -154,12 +154,12 @@ public static class TacticalAnimationBuilder
         var walkF = LoadMocap("WALK00_F");
         var walkB = LoadMocap("WALK00_B");
         var runF = LoadMocap("RUN00_F");
-        var walkDiagL = BuildAngledMocapClip("Tactical_Walk_DiagL", walkF, -55f);
-        var walkDiagR = BuildAngledMocapClip("Tactical_Walk_DiagR", walkF, 55f);
+        var walkDiagL = BuildAngledMocapClip("Tactical_Walk_DiagL", LoadMocap("WALK00_L"), -28f);
+        var walkDiagR = BuildAngledMocapClip("Tactical_Walk_DiagR", LoadMocap("WALK00_R"), 28f);
         var runFwdL = BuildAngledMocapClip("Tactical_Run_FwdL", runF, -34f);
         var runFwdR = BuildAngledMocapClip("Tactical_Run_FwdR", runF, 34f);
-        var runDiagL = BuildAngledMocapClip("Tactical_Run_DiagL", runF, -55f);
-        var runDiagR = BuildAngledMocapClip("Tactical_Run_DiagR", runF, 55f);
+        var runDiagL = BuildAngledMocapClip("Tactical_Run_DiagL", LoadMocap("RUN00_L"), -28f);
+        var runDiagR = BuildAngledMocapClip("Tactical_Run_DiagR", LoadMocap("RUN00_R"), 28f);
         var backDiagL = BuildAngledMocapClip("Tactical_Back_DiagL", walkB, 30f);
         var backDiagR = BuildAngledMocapClip("Tactical_Back_DiagR", walkB, -30f);
 
@@ -191,8 +191,16 @@ public static class TacticalAnimationBuilder
         var upperSlide = BuildUpperBodyClip("Tactical_Upper_Slide", 1.2f, -0.18f, -0.12f, -0.06f, 0.08f, -0.08f);
 
         var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-        if (controller != null) AssetDatabase.DeleteAsset(ControllerPath);
-        controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        if (controller == null)
+            controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        else
+        {
+            controller.layers = Array.Empty<AnimatorControllerLayer>();
+            controller.parameters = Array.Empty<AnimatorControllerParameter>();
+            foreach (var subAsset in AssetDatabase.LoadAllAssetsAtPath(ControllerPath))
+                if (subAsset != controller) UnityEngine.Object.DestroyImmediate(subAsset, true);
+            controller.AddLayer("Base Layer");
+        }
 
         controller.AddParameter("Side", AnimatorControllerParameterType.Float);
         controller.AddParameter("Forward", AnimatorControllerParameterType.Float);

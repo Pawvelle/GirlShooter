@@ -234,7 +234,8 @@ def extract_skin_reference(body_obj):
     return skin
 
 
-def extract_shell_from_skin(skin_obj, name, keep_face_fn, offset, mat, solidify=0.003, subdiv=1, smooth_iters=3):
+def extract_shell_from_skin(skin_obj, name, keep_face_fn, offset, mat, solidify=0.003,
+                            subdiv=1, smooth_iters=3, hem_height=None):
     """Duplicate faces from SkinRef matching keep_face_fn(center), inflate outward, solidify, subdivide."""
     bpy.ops.object.select_all(action="DESELECT")
     skin_obj.select_set(True)
@@ -252,6 +253,11 @@ def extract_shell_from_skin(skin_obj, name, keep_face_fn, offset, mat, solidify=
     bm = bmesh.from_edit_mesh(obj.data)
     to_del = [f for f in bm.faces if not keep_face_fn(f.calc_center_median())]
     bmesh.ops.delete(bm, geom=to_del, context="FACES")
+    if hem_height is not None:
+        bmesh.ops.bisect_plane(
+            bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces),
+            dist=.0001, plane_co=(0, 0, hem_height), plane_no=(0, 0, 1),
+            clear_inner=True, clear_outer=False)
     bmesh.update_edit_mesh(obj.data)
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.delete_loose()
@@ -325,9 +331,9 @@ def build_vesper_outfit():
     mat_leather = make_mat("Mat_Leather", (0.045, 0.048, 0.065, 1.0), metallic=0.14, roughness=0.28)
     mat_crimson = make_mat("Mat_CrimsonAccent", (0.72, 0.10, 0.18, 1.0), metallic=0.18, roughness=0.32)
 
-    # 1) Sleek Midnight-Navy Tactical Bodysuit + Precision-Measured Fitted Combat Shorts (smooth neckline & sternum harness)
+    # 1) Continuous stretch-fabric bodysuit and shorts
     def keep_bodysuit(c):
-        if c.z < 0.835 or c.z > 1.395:
+        if c.z < 0.69 or c.z > 1.395:
             return False
         if abs(c.x) > 0.155 and c.z < 1.24:
             return False
@@ -335,8 +341,8 @@ def build_vesper_outfit():
             return False
         return True
 
-    bodysuit = extract_shell_from_skin(skin, "Vesper_Bodysuit", keep_bodysuit, 0.0032, mat_bodysuit,
-                                       solidify=0.0024, subdiv=1, smooth_iters=4)
+    bodysuit = extract_shell_from_skin(skin, "Vesper_Bodysuit", keep_bodysuit, 0.0081, mat_bodysuit,
+                                       solidify=0.0028, subdiv=1, smooth_iters=2, hem_height=.757)
     collar_base = extract_shell_from_skin(
         skin, "CollarBase",
         lambda c: 1.354 <= c.z <= 1.388 and abs(c.x) <= 0.075,
@@ -369,39 +375,14 @@ def build_vesper_outfit():
     )
     bodysuit_parts = [bodysuit, collar_base, collar_crimson, sternum_harness, sternum_core, back_piping, back_crimson]
 
-    # Tight elliptical 28-segment shorts legs (seamless below hips with zero z-fighting or hip flare)
+    # Keep pelvis and hems on a single skinned shell. A separate tubular cuff opened a
+    # skin gap as soon as the hip flexed or the thighs separated during a step.
+    hem_slot = len(bodysuit.data.materials)
+    bodysuit.data.materials.append(mat_leather)
+    for face in bodysuit.data.polygons:
+        if face.center.z < .774:
+            face.material_index = hem_slot
     skin_verts = [v.co for v in skin.data.vertices]
-    for side in (-1, 1):
-        z_levels = [0.848, 0.822, 0.794, 0.770, 0.752]
-        n_seg = 28
-        rings = []
-        mats_ring = []
-        for r_idx, zl in enumerate(z_levels):
-            band = [co for co in skin_verts if abs(co.z - zl) < 0.025 and side * co.x > 0.012]
-            cx = sum(co.x for co in band) / len(band)
-            cy = sum(co.y for co in band) / len(band)
-            offset = 0.0036
-            rx = max(abs(co.x - cx) for co in band) + offset
-            ry = max(abs(co.y - cy) for co in band) + offset
-            ring = []
-            for s in range(n_seg):
-                ang = s * (2.0 * math.pi / n_seg)
-                ring.append(Vector((cx + math.cos(ang) * rx, cy + math.sin(ang) * ry, zl)))
-            rings.append(ring)
-            if r_idx < len(z_levels) - 1:
-                mats_ring.append(1 if r_idx == len(z_levels) - 2 else 0)
-        shorts_leg = loft_rings(f"ShortsLeg_{side}", rings, None, closed_loop=True, cap_ends=False,
-                                material_per_ring=mats_ring, materials=[mat_bodysuit, mat_leather])
-        sol = shorts_leg.modifiers.new("Solidify", "SOLIDIFY")
-        sol.thickness = 0.0018
-        sol.offset = 1.0
-        sub = shorts_leg.modifiers.new("Subsurf", "SUBSURF")
-        sub.levels = 1
-        sub.render_levels = 1
-        apply_all_modifiers(shorts_leg)
-        cylindrical_uv(shorts_leg)
-        set_smooth(shorts_leg)
-        bodysuit_parts.append(shorts_leg)
 
     bodysuit = join_objects(bodysuit_parts, "Vesper_Bodysuit", run_auto_uv=False)
 
@@ -415,12 +396,12 @@ def build_vesper_outfit():
         in_sleeves = (1.165 <= c.z <= 1.40) and (0.145 <= abs(c.x) <= 0.405)
         return in_sleeves
 
-    coat_core = extract_shell_from_skin(skin, "CoatCore", keep_coat, 0.0082, mat_coat,
+    coat_core = extract_shell_from_skin(skin, "CoatCore", keep_coat, 0.0115, mat_coat,
                                         solidify=0.0036, subdiv=1, smooth_iters=5)
     arm_band_crimson = extract_shell_from_skin(
         skin, "ArmBandCrimson",
         lambda c: (1.225 <= c.z <= 1.355) and (0.205 <= abs(c.x) <= 0.275),
-        0.0102, mat_crimson, solidify=0.0024, subdiv=1, smooth_iters=3
+        0.0140, mat_crimson, solidify=0.0024, subdiv=1, smooth_iters=3
     )
     tail_peplum = extract_shell_from_skin(
         skin, "TailPeplum",
@@ -435,6 +416,24 @@ def build_vesper_outfit():
     coat_parts = [coat_core, arm_band_crimson, tail_peplum, tail_peplum_trim]
 
     for side in (-1, 1):
+        # Separate articulated yoke and inset seam follow the same skin weights as the jacket.
+        for name, low, high, offset, material in (
+            ("ShoulderYoke", 0.143, 0.221, 0.016, mat_leather),
+            ("YokeEdge", 0.168, 0.186, 0.0185, mat_trim),
+        ):
+            panel = extract_shell_from_skin(
+                skin, f"{name}_{side}",
+                lambda c: low < side * c.x < high and 1.289 < c.z < 1.328
+                and c.z > 1.289 + abs(c.y) * 0.46,
+                offset, material, solidify=0.0028, subdiv=1, smooth_iters=3)
+            coat_parts.append(panel)
+        forearm_pad = extract_shell_from_skin(
+            skin, f"ForearmPad_{side}",
+            lambda c: 0.321 < side * c.x < 0.393 and c.y < -0.006
+            and 1.24 < c.z < 1.36 and c.z > 1.24 + (0.39 - side * c.x) * 0.31,
+            0.0125, mat_leather, solidify=0.003, subdiv=1, smooth_iters=3)
+        coat_parts.append(forearm_pad)
+
         x_levels = [0.390, 0.408, 0.424]
         n_seg = 20
         rings = []
@@ -565,11 +564,58 @@ def build_rifle():
 
     # Note: In Blender +Y is forward (maps to Unity +Z), +Z is up (maps to Unity +Y).
     parts = []
-    # Smoothly chamfered sleek tactical carbine receiver & fluted handguard
-    parts.append(add_box("UpperReceiver", (0, 0.06, 0.020), (0.042, 0.25, 0.038), m_ivory, bevel=0.008, segments=4))
-    parts.append(add_box("LowerReceiver", (0, 0.055, -0.014), (0.038, 0.23, 0.036), m_dark, bevel=0.007, segments=3))
-    parts.append(add_box("Handguard", (0, 0.28, 0.006), (0.042, 0.20, 0.046), m_dark, bevel=0.009, segments=4))
-    parts.append(add_box("HandguardSleeve", (0, 0.26, 0.018), (0.045, 0.16, 0.022), m_ivory, bevel=0.005, segments=3))
+    def casing(name, sections, material):
+        rings = []
+        for y, half_width, base, top, chamfer in sections:
+            rings.append([
+                Vector((x, y, z)) for x, z in (
+                    (-half_width + chamfer, base), (half_width - chamfer, base),
+                    (half_width, base + chamfer), (half_width, top - chamfer),
+                    (half_width - chamfer, top), (-half_width + chamfer, top),
+                    (-half_width, top - chamfer), (-half_width, base + chamfer))
+            ])
+        mesh = loft_rings(name, rings, material, cap_ends=True)
+        bm = bmesh.new()
+        bm.from_mesh(mesh.data)
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        bm.to_mesh(mesh.data)
+        bm.free()
+        bevel = mesh.modifiers.new("Machined edges", "BEVEL")
+        bevel.width = .0019
+        bevel.segments = 2
+        bevel.limit_method = "ANGLE"
+        weighted = mesh.modifiers.new("Face normals", "WEIGHTED_NORMAL")
+        weighted.keep_sharp = True
+        apply_all_modifiers(mesh)
+        parts.append(mesh)
+
+    casing("Faceted receiver and front shroud", [
+        (-.088, .018, .004, .032, .004),
+        (-.067, .023, -.006, .041, .006),
+        (.079, .024, -.007, .041, .007),
+        (.130, .027, -.010, .045, .008),
+        (.188, .027, -.024, .042, .009),
+        (.320, .025, -.025, .033, .008),
+        (.380, .019, -.017, .026, .006),
+    ], m_ivory)
+    casing("Graphite lower action", [
+        (-.075, .016, -.022, .008, .004),
+        (-.042, .022, -.035, .011, .004),
+        (.125, .022, -.037, .01, .005),
+        (.174, .018, -.021, .006, .004),
+    ], m_dark)
+    for side in (-1, 1):
+        # Recess-coloured port liners and small fasteners serve the large bevelled silhouette.
+        parts.append(add_box("Port liner", (side * .0227, .064, .017),
+                             (.004, .084, .014), m_dark, bevel=.0015))
+        for index in range(4):
+            vy = .210 + index * .031
+            parts.append(add_box("Shroud flute", (side * (.0263 - index * .00065), vy, .001),
+                                 (.0034, .017, .021), m_dark,
+                                 rot=(math.radians(-21), 0, 0), bevel=.0015))
+        for vy in (-.051, .146, .326):
+            parts.append(add_cyl("Flush pin", (side * .025, vy, .019), .0037, .003,
+                                 m_steel, rot=(0, math.pi * .5, 0), verts=12, bevel=.0006))
     for i in range(5):
         vy = 0.21 + i * 0.032
         parts.append(add_box(f"Rail_{i}", (0, vy, 0.038), (0.028, 0.016, 0.008), m_steel, bevel=0.001))
@@ -578,13 +624,20 @@ def build_rifle():
         parts.append(add_box(f"TopRail_{i}", (0, ry, 0.047), (0.028, 0.016, 0.007), m_dark, bevel=0.001))
     # Glowing cyan side energy strips + laser module + rear holographic ammo counter
     for side in (-1, 1):
-        parts.append(add_box(f"EnergyStrip_{side}", (side * 0.026, 0.24, 0.008), (0.004, 0.13, 0.007), m_cyan, bevel=0.001))
+        parts.append(add_box(f"EnergyStrip_{side}", (side * .025, .285, .020), (0.004, 0.13, 0.007), m_cyan, bevel=0.001))
     parts.append(add_box("LaserBox", (0.028, 0.34, 0.010), (0.016, 0.065, 0.020), m_dark, bevel=0.002))
     parts.append(add_box("LaserEmitter", (0.028, 0.375, 0.010), (0.008, 0.006, 0.008), m_cyan, bevel=0.001))
     parts.append(add_box("AmmoHudStrip", (0, -0.055, 0.046), (0.032, 0.005, 0.014), m_cyan, bevel=0.001))
     # Barrel + beveled tactical suppressor/compensator
     parts.append(add_cyl("Barrel", (0, 0.42, 0.010), 0.011, 0.12, m_steel, rot=(math.radians(90), 0, 0), bevel=0.001))
-    parts.append(add_cyl("MuzzleBrake", (0, 0.49, 0.010), 0.018, 0.085, m_dark, rot=(math.radians(90), 0, 0), bevel=0.003))
+    muzzle_profile = ((.452, .0145), (.459, .018), (.528, .018), (.533, .015),
+                      (.533, .0095), (.531, .008), (.494, .008))
+    aperture = loft_rings("Recessed muzzle aperture", [
+        [Vector((r * math.cos(i * math.tau / 24), y, .010 + r * math.sin(-i * math.tau / 24)))
+         for i in range(24)]
+        for y, r in muzzle_profile
+    ], None, material_per_ring=(0, 0, 0, 1, 1, 2), materials=[m_dark, m_steel, m_rubber])
+    parts.append(aperture)
     parts.append(add_cyl("MuzzleCollar", (0, 0.452, 0.010), 0.020, 0.014, m_gold, rot=(math.radians(90), 0, 0), bevel=0.001))
 
     # Ergonomic pistol grip + trigger guard
@@ -604,8 +657,16 @@ def build_rifle():
 
     # Sleek low-profile holographic reflex sight
     parts.append(add_box("SightBase", (0, 0.07, 0.048), (0.032, 0.072, 0.012), m_dark, bevel=0.002))
-    parts.append(add_box("SightHood", (0, 0.07, 0.068), (0.032, 0.056, 0.028), m_dark, bevel=0.003))
-    parts.append(add_box("SightGlass", (0, 0.07, 0.068), (0.024, 0.004, 0.018), m_cyan, bevel=0.0))
+    optic_profile = [(-.017, .056), (.017, .056), (.016, .074), (.011, .081),
+                    (-.011, .081), (-.016, .074)]
+    optic_inner = [(x * .68, .067 + (z - .067) * .66) for x, z in optic_profile]
+    optic = loft_rings("Open reflex optic", [
+        [Vector((x, y, z)) for x, z in profile]
+        for y, profile in ((.041, optic_inner), (.041, optic_profile),
+                           (.092, optic_profile), (.092, optic_inner), (.041, optic_inner))
+    ], m_dark)
+    parts.append(optic)
+    parts.append(add_box("Sight lens", (0, .072, .063), (.022, .004, .009), m_steel, bevel=.001))
 
     rifle_body = join_objects(parts, "RifleBody")
 

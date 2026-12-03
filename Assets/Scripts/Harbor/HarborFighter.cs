@@ -64,7 +64,7 @@ public sealed class HarborFighter : MonoBehaviour
     float StanceDrop => sliding ? SlideDrop : crouched ? CrouchDrop : 0f;
 
     Vector3 magazineHome;
-    Transform hips, spine, chest, upperChest, neck, head;
+    Transform hips, spine, chest, upperChest, neck, head, weaponShoulder;
     Quaternion animatedLocalSpine, animatedLocalChest, animatedLocalUpperChest, animatedLocalNeck, animatedLocalHead;
     CapsuleCollider botCollider;
     HarborArm rightArm, leftArm;
@@ -77,6 +77,16 @@ public sealed class HarborFighter : MonoBehaviour
     Quaternion cachedWeaponAim = Quaternion.identity, cachedWeaponRot = Quaternion.identity;
     float cachedRaise, cachedLower;
     Vector3 prevLocalVel;
+    Vector3 groundMotion;
+    bool stabilizeFeet;
+    FootPlant leftFoot, rightFoot;
+
+    struct FootPlant
+    {
+        public Vector3 PreviousLocal, Anchor;
+        public float Weight;
+        public bool Sampled, Locked;
+    }
     Vector3 gaitOffset;
     float downTime;
     SkinnedMeshRenderer faceMesh;
@@ -137,9 +147,9 @@ public sealed class HarborFighter : MonoBehaviour
         if (neck != null) animatedLocalNeck = neck.localRotation;
         if (head != null) animatedLocalHead = head.localRotation;
 
-        var shoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+        weaponShoulder = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
         headHeight = head.position.y - transform.position.y;
-        shoulderHeight = shoulder.position.y - transform.position.y;
+        shoulderHeight = weaponShoulder.position.y - transform.position.y;
         rifleScale = 0.96f * Mathf.Clamp(shoulderHeight / 1.40f, 0.85f, 1.05f);
         rifle.localScale = Vector3.one * rifleScale;
 
@@ -202,7 +212,8 @@ public sealed class HarborFighter : MonoBehaviour
         accelPitch = accelBank = airPitch = 0f;
         cachedRaise = cachedLower = 0f;
         cachedWeaponAim = cachedWeaponRot = transform.rotation;
-        prevLocalVel = Vector3.zero;
+        prevLocalVel = groundMotion = Vector3.zero;
+        leftFoot = rightFoot = default;
         upperLayerWeight = 0.86f;
         deadFade = 1f;
         deadTime = 0f;
@@ -349,12 +360,15 @@ public sealed class HarborFighter : MonoBehaviour
         Vector3 localVelocity = transform.InverseTransformDirection(velocity);
         float normScale = sprint ? 6.6f : 5.4f;
         float fwdParam = localVelocity.z / normScale;
-        float sideParam = localVelocity.x / 5.4f;
+        float sideParam = localVelocity.x / 4.95f;
+        groundMotion = velocity;
+        stabilizeFeet = Agent == null && grounded && !low && !slidingNow &&
+            Mathf.Abs(localVelocity.x) > 1.15f && Mathf.Abs(localVelocity.x) > Mathf.Abs(localVelocity.z) * .7f;
         if (sprint && !firing && localVelocity.z > 4.2f)
             fwdParam = Mathf.Lerp(1.0f, 1.45f, Mathf.InverseLerp(4.2f, 6.6f, localVelocity.z));
 
-        animator.SetFloat(ForwardHash, Mathf.Clamp(fwdParam, -1.2f, 1.45f), 0.11f, dt);
-        animator.SetFloat(SideHash, Mathf.Clamp(sideParam, -1.1f, 1.1f), 0.11f, dt);
+        animator.SetFloat(ForwardHash, Mathf.Clamp(fwdParam, -1.2f, 1.45f), 0.065f, dt);
+        animator.SetFloat(SideHash, Mathf.Clamp(sideParam, -1.1f, 1.1f), 0.052f, dt);
         animator.SetFloat(SpeedHash, localVelocity.magnitude, 0.10f, dt);
         animator.SetFloat(CrouchedHash, low ? 1f : 0f, 0.12f, dt);
         animator.SetFloat(SprintingHash, (sprint && !firing && !slidingNow) ? 1f : 0f, 0.10f, dt);
@@ -368,7 +382,7 @@ public sealed class HarborFighter : MonoBehaviour
         prevLocalVel = localVelocity;
         float momResp = 1f - Mathf.Exp(-10f * dt);
         accelPitch = Mathf.Lerp(accelPitch, Mathf.Clamp(accel.z * 0.28f, -5.5f, 5.5f), momResp);
-        accelBank = Mathf.Lerp(accelBank, Mathf.Clamp(-accel.x * 0.25f, -4.5f, 4.5f), momResp);
+        accelBank = Mathf.Lerp(accelBank, Mathf.Clamp(-accel.x * 0.27f, -6.5f, 6.5f), momResp);
         airPitch = Mathf.Lerp(airPitch, grounded ? 0f : Mathf.Clamp(-verticalSpeed * 1.35f, -7f, 8f), momResp);
         crouchMove = Mathf.Lerp(crouchMove, Mathf.Clamp01(localVelocity.magnitude / 2.2f), 1f - Mathf.Exp(-12f * dt));
 
@@ -461,14 +475,15 @@ public sealed class HarborFighter : MonoBehaviour
         Vector3 headLocal = head != null
             ? transform.InverseTransformPoint(head.position)
             : new Vector3(0f, headHeight - StanceDrop, 0f);
-        float anchorY = headLocal.y - 0.082f + readyStance * 0.076f - runStance * 0.095f;
-        float anchorZ = headLocal.z + 0.145f * rifleScale + cachedRaise * 0.072f + reloadGrip * 0.022f
-            + runStance * 0.038f + slideStance * 0.045f;
+        Vector3 shoulder = transform.InverseTransformPoint(weaponShoulder.position);
+        float anchorY = Mathf.Lerp(shoulder.y + .025f, headLocal.y - .092f, readyStance)
+            - runStance * .086f;
+        float anchorZ = shoulder.z + .028f + cachedRaise * .037f + reloadGrip * .022f
+            + runStance * .053f + slideStance * .045f;
         Vector3 stock = transform.TransformPoint(new Vector3(
-            0.136f * rifleScale + cachedRaise * 0.062f - cachedLower * 0.020f + runStance * 0.015f,
-            anchorY,
-            anchorZ) + gaitOffset);
-        Vector3 receiver = stock + cachedWeaponRot * (new Vector3(0f, 0.014f, 0.175f) * rifleScale);
+            Mathf.Lerp(.132f, shoulder.x, .47f) + cachedRaise * .025f - cachedLower * .018f,
+            anchorY, anchorZ) + gaitOffset);
+        Vector3 receiver = stock + cachedWeaponRot * (new Vector3(0f, .008f, .225f) * rifleScale);
         rifle.SetPositionAndRotation(receiver - cachedWeaponAim * Vector3.forward * (kick * 0.018f), cachedWeaponRot);
     }
 
@@ -583,13 +598,16 @@ public sealed class HarborFighter : MonoBehaviour
 
         AddExpression();
         PlaceRifleRelativeToHead();
+        // Last-mile reach after the spine and shoulders have taken their animated pose.
+        rifle.position += leftArm.KeepGripInReach(leftGrip.position) * (1f - reloadGrip);
+        rifle.position += rightArm.KeepGripInReach(rightGrip.position);
 
         float tilt = Vector3.Dot(rifle.forward, transform.up);
         float raised = Mathf.Clamp01(tilt * 1.5f);
         float supportClearance = Mathf.Clamp01(Mathf.Abs(tilt) * 1.5f);
 
-        Vector3 outRight = transform.TransformDirection(new Vector3(0.95f + 1.85f * raised, -0.92f + 0.34f * raised, -0.22f));
-        Vector3 outLeft = transform.TransformDirection(new Vector3(-0.88f - 0.30f * raised, -0.95f, -0.18f));
+        Vector3 outRight = transform.TransformDirection(new Vector3(0.66f + .55f * raised, -.98f + .18f * raised, -.24f));
+        Vector3 outLeft = transform.TransformDirection(new Vector3(-.47f - .13f * raised, -.98f, -.20f));
         Vector3 trigger = rightGrip.position + rifle.TransformVector(Vector3.right * (0.008f * raised));
         rightArm.Place(trigger, rightGrip.rotation, outRight, 1f);
 
@@ -620,6 +638,36 @@ public sealed class HarborFighter : MonoBehaviour
         if (head != null) animatedLocalHead = head.localRotation;
         rightArm?.CaptureClavicleRest();
         leftArm?.CaptureClavicleRest();
+
+        bool applying = stabilizeFeet && !IsDead && !animator.IsInTransition(0) &&
+            animator.GetCurrentAnimatorStateInfo(0).IsName("StandLocomotion");
+        StabilizeFoot(AvatarIKGoal.LeftFoot, ref leftFoot, applying);
+        StabilizeFoot(AvatarIKGoal.RightFoot, ref rightFoot, applying);
+    }
+
+    void StabilizeFoot(AvatarIKGoal goal, ref FootPlant foot, bool applying)
+    {
+        Vector3 point = animator.GetIKPosition(goal);
+        Vector3 local = transform.InverseTransformPoint(point);
+        float dt = Mathf.Max(.0001f, Time.deltaTime);
+        Vector3 swing = (local - foot.PreviousLocal) / dt;
+        float retreat = Vector3.Dot(transform.TransformDirection(swing), groundMotion.normalized);
+        foot.PreviousLocal = local;
+        // A planted mocap foot moves against the root. Clear the lock for lift-off,
+        // hard turns, and terrain changes so the original swing pose stays intact.
+        if (!applying || local.y > .22f || retreat > -.10f ||
+            Vector3.Distance(foot.Anchor, point) > .21f)
+            foot.Locked = false;
+        if (applying && !foot.Locked && foot.Weight < .08f && foot.Sampled &&
+            local.y < .15f && swing.y < .48f && retreat < -.55f)
+        {
+            foot.Anchor = point;
+            foot.Locked = true;
+        }
+        foot.Sampled = applying;
+        foot.Weight = Mathf.MoveTowards(foot.Weight, foot.Locked ? .86f : 0f, dt * 19f);
+        animator.SetIKPositionWeight(goal, applying ? foot.Weight : 0f);
+        animator.SetIKPosition(goal, new Vector3(foot.Anchor.x, point.y, foot.Anchor.z));
     }
 
     public void ShowModel(bool visible)

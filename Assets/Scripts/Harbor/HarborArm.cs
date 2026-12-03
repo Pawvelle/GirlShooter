@@ -41,6 +41,14 @@ internal sealed class HarborArm
         if (clavicle != null) clavicleRest = clavicle.localRotation;
     }
 
+    public Vector3 KeepGripInReach(Vector3 target)
+    {
+        float reach = Vector3.Distance(upper.position, forearm.position) +
+            Vector3.Distance(forearm.position, wrist.position) - .025f;
+        Vector3 offset = target - upper.position;
+        return Vector3.ClampMagnitude(offset, reach) - offset;
+    }
+
     public void Place(Vector3 target, Quaternion palm, Vector3 pole, float wrap)
     {
         // Subtle anatomical clavicle reach (~28%) toward grip so shoulders lift/reach naturally

@@ -40,17 +40,19 @@ public sealed class HarborBlastVisuals : MonoBehaviour
         flash.intensity = 4.9f;
         flash.renderMode = LightRenderMode.ForcePixel;
 
-        Layer(surface, "White-hot ignition", 5, 1, .22f, .22f, 1.9f, 1.9f, 0, 0,
-            0, 0, 1.85f, 1f, ParticleSystemRenderMode.Billboard);
+        Layer(surface, "White-hot ignition", 5, 1, .125f, .125f, 3.45f, 3.45f, 0, 0,
+            0, 0, 1.47f, 1f, ParticleSystemRenderMode.Billboard);
         // Fine stretched flecks follow the blast; the fire, smoke and pavement wake each read at a different scale.
-        Layer(surface, "Hot gas lobes", 0, 13, .27f, .62f, .72f, 1.65f, 2.3f, 5.4f,
-            .26f, -.07f, 2.55f, 1f, ParticleSystemRenderMode.Billboard);
-        Layer(surface, "Rolling smoke", 1, 18, 1.42f, 2.68f, .81f, 1.55f, 1.30f, 2.95f,
-            .45f, -.12f, 2.84f, .81f, ParticleSystemRenderMode.Billboard);
+        Layer(surface, "Hot gas lobes", 0, 12, .24f, .54f, .82f, 1.7f, 2.6f, 6.1f,
+            .33f, -.11f, 2.42f, 1f, ParticleSystemRenderMode.Billboard);
+        Layer(surface, "Rolling smoke", 1, 16, 1.45f, 2.68f, .76f, 1.58f, 1.42f, 3.35f,
+            .46f, -.19f, 3.65f, .90f, ParticleSystemRenderMode.Billboard);
         Layer(surface, "Pavement dust", 2, 10, .52f, 1.1f, .73f, 1.30f, 3.1f, 6.5f,
             .52f, .03f, 2.90f, .46f, ParticleSystemRenderMode.Billboard);
         Layer(surface, "Incandescent fragments", 3, 36, .25f, 1.02f, .055f, .135f, 5.8f, 14.3f,
             .25f, 1.26f, .52f, 1f, ParticleSystemRenderMode.Stretch);
+        Layer(surface, "Fast radial burst", 7, 15, .085f, .19f, .07f, .18f, 7.6f, 16.7f,
+            .23f, .13f, .28f, .9f, ParticleSystemRenderMode.Stretch);
         Layer(surface, "Pressure ripple along the ground", 4, 1, .48f, .48f, 1.1f, 1.1f, 0, 0,
             0, 0, 6.85f, .58f, ParticleSystemRenderMode.HorizontalBillboard);
     }
@@ -102,7 +104,7 @@ public sealed class HarborBlastVisuals : MonoBehaviour
         var limit = system.limitVelocityOverLifetime;
         limit.enabled = true;
         limit.limit = maxSpeed;
-        limit.drag = style == 3 ? 1.43f : 3.7f;
+        limit.drag = style == 3 || style == 7 ? 1.43f : 3.7f;
 
         var size = system.sizeOverLifetime;
         size.enabled = true;
@@ -122,8 +124,8 @@ public sealed class HarborBlastVisuals : MonoBehaviour
         renderer.sortMode = ParticleSystemSortMode.Distance;
         renderer.sortingFudge = style == 1 ? .2f : 0f;
         renderer.maxParticleSize = .64f;
-        renderer.lengthScale = 1.65f;
-        renderer.velocityScale = .055f;
+        renderer.lengthScale = style == 7 ? 2.65f : 1.65f;
+        renderer.velocityScale = style == 7 ? .11f : .055f;
         if (mode != ParticleSystemRenderMode.Mesh)
         {
             renderer.SetActiveVertexStreams(Streams);
@@ -138,7 +140,7 @@ public sealed class HarborBlastVisuals : MonoBehaviour
     void PlayDebris(Material surface, Mesh fragment)
     {
         var particles = Layer(surface, "Tumbling shell fragments", 6, 14,
-            1.06f, 2.24f, .16f, .41f, 3.4f, 8.25f, .22f, 1.13f,
+            1.06f, 2.24f, .08f, .25f, 3.4f, 8.25f, .22f, 1.13f,
             1f, 1f, ParticleSystemRenderMode.Mesh);
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         renderer.mesh = fragment;
