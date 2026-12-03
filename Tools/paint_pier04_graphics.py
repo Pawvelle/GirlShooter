@@ -91,6 +91,15 @@ def soda(d,w,h):
     label(d,(146,h//2),"DAY SHIFT  /  SODA",72,PAPER,True)
 
 
+def wayfinding(d,w,h,title,code,sub):
+    d.rounded_rectangle((5,5,w-6,h-6),radius=12,fill=PAPER,outline=INK,width=5)
+    d.rectangle((13,13,141,h-14),fill=TEAL)
+    label(d,(24,95),code,85,PAPER,True)
+    label(d,(164,62),title,58,INK,True)
+    d.line((163,110,w-22,110),fill=TEAL,width=4)
+    label(d,(164,137),sub,25,INK,True)
+
+
 def enamel():
     # Wear follows runs from four fastener lines, a curved abrasion from loading,
     # and individual chips. The same painted marks determine normal and smoothness.
@@ -130,4 +139,10 @@ if __name__=="__main__":
     illustration("Loading hazard ribbon",(768,90),GOLD,hazard)
     illustration("Intake enamel",(710,162),PAPER,intake)
     illustration("Day Shift Soda label",(712,130),INK,soda)
+    illustration("Tide Market authority",(768,176),PAPER,
+                 lambda d,w,h: wayfinding(d,w,h,"TIDE MARKET","M2","QUAY SERVICES  /  LOCAL TRANSIT"))
+    illustration("North transfer authority",(768,176),PAPER,
+                 lambda d,w,h: wayfinding(d,w,h,"NORTH TRANSFER","N7","FERRY WORKS  /  CONTROL POINT"))
+    illustration("Customs services authority",(768,176),PAPER,
+                 lambda d,w,h: wayfinding(d,w,h,"CUSTOMS SERVICES","C4","INSPECTION HALL  /  STAFF ACCESS"))
     enamel()

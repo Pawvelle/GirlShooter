@@ -18,7 +18,7 @@ SWATCHES = {
     "Deep": "253D4B", "Zinc": "929F9F", "Glass": "567786", "Rubber": "34383C",
     "Cast": "AEA696", "Amber": "E38335", "Lamp": "E8E3D0",
     "Sign": "F1E2BC", "Poster": "E2DABD", "Fleet": "F1E2BC",
-    "Freight": "F1E2BC", "Shop": "F1E2BC", "Caution": "E2C367", "Soda": "E4E5CA", "Intake": "DDD0A7", "VehicleGlass": "567786",
+    "Freight": "F1E2BC", "Shop": "F1E2BC", "Caution": "E2C367", "Soda": "E4E5CA", "Intake": "DDD0A7", "VehicleGlass": "567786", "Market": "F1E2BC", "North": "F1E2BC",
 }
 
 
@@ -505,7 +505,7 @@ def portal():
                                        (2.05,-.523,5.34),(-3.548,-.523,5.34)],"Sign")
 
 
-def shed_bent():
+def shed_bent(include_identity=True):
     for side in (-1,1):
         x=side*5.46
         section("Splayed impact pad and anchor plate",[
@@ -530,9 +530,10 @@ def shed_bent():
     for i,p in enumerate(upper[1:-1]):
         x=p[0]
         steel_beam("Sway brace", (x+(-.84 if i%2==0 else .84),0,6.03),p,.091,.18,"Zinc")
-    panel("Offset intake lane blade",-2.43,5.50,-.28,2.38,.64,.135,"Blue",.057)
-    graphic("Shed intake lane enamel",[(-3.568,-.294,5.216),(-1.296,-.294,5.216),
-                                      (-1.296,-.294,5.782),(-3.568,-.294,5.782)],"Intake")
+    if include_identity:
+        panel("Offset intake lane blade",-2.43,5.50,-.28,2.38,.64,.135,"Blue",.057)
+        graphic("Shed intake lane enamel",[(-3.568,-.294,5.216),(-1.296,-.294,5.216),
+                                          (-1.296,-.294,5.782),(-3.568,-.294,5.782)],"Intake")
 
 
 def kiosk():

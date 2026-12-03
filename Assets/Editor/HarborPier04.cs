@@ -62,12 +62,12 @@ public static partial class HarborStage
                 pierSurfaces.Add(slot, result);
             }
 
-            var ceramic = ArchitectureSurface("Pier04/Board formed plaster", "old_sandstone_02", "#DCD4BB", .21f);
-            ceramic.SetFloat("_AlbedoStrength", .38f);
+            var ceramic = ArchitectureSurface("Pier04/Board formed plaster", "old_sandstone_02", "#CFCBC0", .37f);
+            ceramic.SetFloat("_AlbedoStrength", .57f);
             ceramic.SetFloat("_Weathering", .10f);
             ceramic.SetFloat("_MeshOcclusion", .83f);
             pierSurfaces.Add("Ceramic", ceramic);
-            var brick = ArchitectureSurface("Pier04/Glazed clay brick", "sandstone_brick_wall_01", "#C38365", .30f);
+            var brick = ArchitectureSurface("Pier04/Glazed clay brick", "sandstone_brick_wall_01", "#B88672", .41f);
             brick.SetFloat("_AlbedoStrength", .46f);
             brick.SetFloat("_MeshOcclusion", .82f);
             pierSurfaces.Add("Brick", brick);
@@ -76,10 +76,10 @@ public static partial class HarborStage
             cast.SetFloat("_Weathering", .18f);
             cast.SetFloat("_MeshOcclusion", .84f);
             pierSurfaces.Add("Cast", cast);
-            pierSurfaces.Add("Chalk", Paint("ivory", "#DECEAB", .34f));
-            pierSurfaces.Add("Blue", Paint("petrol blue", "#356F89", .31f));
-            pierSurfaces.Add("Jade", Paint("harbor green", "#347768", .29f));
-            pierSurfaces.Add("Gold", Paint("signal ochre", "#DFA93B", .32f));
+            pierSurfaces.Add("Chalk", Paint("ivory", "#D7CDB8", .34f));
+            pierSurfaces.Add("Blue", Paint("petrol blue", "#436F88", .31f));
+            pierSurfaces.Add("Jade", Paint("harbor green", "#42756B", .29f));
+            pierSurfaces.Add("Gold", Paint("signal ochre", "#CF9F45", .32f));
             pierSurfaces.Add("Red", Paint("vermilion", "#B8543B", .33f));
             pierSurfaces.Add("Zinc", Paint("galvanized steel", "#89999F", .38f, .36f));
             pierSurfaces.Add("Deep", Paint("blue-black", "#2C4251", .25f));
@@ -96,6 +96,9 @@ public static partial class HarborStage
             Image("Soda", "Day Shift Soda label");
             Image("Poster", "Kestrel ferry print");
             Image("Intake", "Intake enamel");
+            Image("Market", "Tide Market authority");
+            Image("North", "North transfer authority");
+            Image("Customs", "Customs services authority");
             const string glazingPath = Pier + "Tern swept glazing.mat";
             var glazing = AssetDatabase.LoadAssetAtPath<Material>(glazingPath);
             if (glazing == null)
@@ -133,6 +136,31 @@ public static partial class HarborStage
             return instance.transform;
         }
 
+        static void HideArtShell(Transform root)
+        {
+            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+                renderer.enabled = false;
+        }
+
+        Transform Borough(Transform parent, string model, Vector3 front, Quaternion rotation,
+            float frontage, float depth, float height)
+        {
+            var part = PierModel(parent, model, front, rotation);
+            part.localScale = new Vector3(frontage / 14f, height / 11.4f, depth / 9f);
+            return part;
+        }
+
+        void DaySign(Transform parent, string slot, Vector3 offset, Vector2 size, Quaternion orientation)
+        {
+            var plate = NewGroup("Daylight enamel · " + slot, parent, offset);
+            plate.localRotation = orientation;
+            Box(plate, "Folded enamel sign casing", Vector3.zero,
+                new Vector3(size.x, size.y, .12f), pierSurfaces["Deep"]);
+            Primitive(plate, PrimitiveType.Quad, "Printed enamel", new Vector3(0f, 0f, -.066f),
+                new Vector3(size.x * .96f, size.y * .90f, 1f), pierSurfaces[slot])
+                .GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+        }
+
         void SouthWallPrint()
         {
             // The framed print sits on the service gable at the mouth of the loading apron.
@@ -150,13 +178,25 @@ public static partial class HarborStage
 
             var rig = NewGroup("Pier 04 afternoon lighting", Root, Vector3.zero);
             var sun = NightLight(rig, "Sun · afternoon key", Vector3.zero,
-                LightType.Directional, "#FFF1D8", 1.39f, 0f);
+                LightType.Directional, "#FFF3E4", 1.53f, 0f);
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = .94f;
             sun.shadowBias = .035f;
-            sun.shadowNormalBias = .18f;
-            sun.transform.rotation = Quaternion.Euler(44f, 335f, 0f);
+            sun.shadowNormalBias = .14f;
+            sun.transform.rotation = Quaternion.Euler(39f, 327f, 0f);
             RenderSettings.sun = sun;
+
+            var apron = NewGroup("Apron surroundings reflection", rig, new Vector3(2.65f, 1.48f, -20.4f))
+                .gameObject.AddComponent<ReflectionProbe>();
+            apron.mode = ReflectionProbeMode.Realtime;
+            apron.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+            apron.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            apron.resolution = 128;
+            apron.size = new Vector3(16f, 8f, 15f);
+            apron.blendDistance = 2.3f;
+            apron.boxProjection = true;
+            apron.cullingMask = ~((1 << 2) | (1 << 4));
+            apron.intensity = .68f;
 
             const string path = Pier + "Pier 04 afternoon sky.mat";
             var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -172,16 +212,16 @@ public static partial class HarborStage
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("#B4C7E8");
-            RenderSettings.ambientEquatorColor = Hex("#A1B6CA");
-            RenderSettings.ambientGroundColor = Hex("#827D6E");
+            RenderSettings.ambientSkyColor = Hex("#AEC4E3");
+            RenderSettings.ambientEquatorColor = Hex("#879AAE");
+            RenderSettings.ambientGroundColor = Hex("#81776B");
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.reflectionIntensity = .56f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Hex("#A3C1CF");
-            RenderSettings.fogStartDistance = 41f;
-            RenderSettings.fogEndDistance = 193f;
+            RenderSettings.fogStartDistance = 29f;
+            RenderSettings.fogEndDistance = 174f;
         }
     }
 }

@@ -31,6 +31,9 @@ public static class HarborArtBenchmark
     static int startingAmmo;
     static int firstFrame, lastFrame;
     static bool captured;
+    static float blastAt = -1f;
+    static int blastFrame;
+    static readonly float[] BlastTimes = { .10f, .37f, .83f, 1.55f };
     static double previousFrame;
     static ThirdPersonGame game;
     static Camera camera;
@@ -102,8 +105,12 @@ public static class HarborArtBenchmark
                 SaveMetrics();
                 StartSmoke(frame);
             }
+            else if (blastAt >= 0f)
+            {
+                if (CaptureBlastFrames()) Finish(0);
+            }
             else if (StepSmoke(frame - smokeFrame))
-                Finish(0);
+                StartBlast();
         }
         catch (Exception ex)
         {
@@ -139,6 +146,14 @@ public static class HarborArtBenchmark
             new Vector3(-.33f, 3.23f, -.50f), 62f);
         Capture(output, "12-day-shift-vending", new Vector3(-3.65f, 1.37f, -20.28f),
             new Vector3(-5.85f, 1.13f, -18.25f), 48f);
+        Capture(output, "13-north-transfer", new Vector3(1.24f, 3.05f, 15.2f),
+            new Vector3(-.15f, 4.2f, 29.5f), 63f);
+        Capture(output, "14-market-transit", new Vector3(10.2f, 2.64f, -14.59f),
+            new Vector3(17.54f, 2.14f, -11.89f), 65f);
+        Capture(output, "15-ferry-waterfront", new Vector3(31.5f, 6.8f, 34.3f),
+            new Vector3(12.3f, 2.22f, 46.1f), 69f);
+        Capture(output, "16-ferry-berth", new Vector3(20.1f, 4.18f, 53.4f),
+            new Vector3(25.3f, .65f, 47.3f), 63f);
     }
 
     static string Output => SessionState.GetString(OutputKey, "");
@@ -253,6 +268,38 @@ public static class HarborArtBenchmark
             throw new InvalidOperationException("The live reload did not restore the magazine.");
         File.AppendAllText(Path.Combine(Output, "level-contract.txt"),
             "Movement=pass\nFireAndProjectile=pass\nReload=pass\n");
+        return true;
+    }
+
+    static void StartBlast()
+    {
+        typeof(ThirdPersonGame).GetMethod("Begin", PrivateInstance).Invoke(game, null);
+        var canister = GameObject.Find("Explosive Canister 1").GetComponent<HarborExplosive>();
+        canister.ApplyHit(25);
+        if (!canister.Exploded || canister.gameObject.activeSelf
+            || Object.FindAnyObjectByType<HarborBlastVisuals>() == null)
+            throw new InvalidOperationException("The canister did not trigger the visual blast from the damage path.");
+        blastAt = Time.time;
+    }
+
+    static bool CaptureBlastFrames()
+    {
+        float elapsed = Time.time - blastAt;
+        if (blastFrame < BlastTimes.Length)
+        {
+            if (elapsed < BlastTimes[blastFrame]) return false;
+            Capture(Output, $"blast-{blastFrame + 1:00}", new Vector3(.66f, 1.91f, -18.7f),
+                new Vector3(-1.78f, 1.27f, -11.7f), 49f);
+            File.AppendAllText(Path.Combine(Output, "blast-timing.txt"),
+                FormattableString.Invariant($"{blastFrame + 1:00}={elapsed:F3}s\n"));
+            blastFrame++;
+            return false;
+        }
+
+        if (elapsed < 2.94f) return false;
+        if (Object.FindAnyObjectByType<HarborBlastVisuals>() != null)
+            throw new InvalidOperationException("A blast visual host survived its lifetime.");
+        File.AppendAllText(Path.Combine(Output, "level-contract.txt"), "CanisterBlastAndCleanup=pass\n");
         return true;
     }
 

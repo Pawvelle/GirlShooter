@@ -95,7 +95,7 @@ public static partial class HarborStage
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new IOException("Main scene could not be saved.");
         AssetDatabase.SaveAssets();
-        Debug.Log("Harbor district saved with the Pier 04 afternoon benchmark.");
+        Debug.Log("Harbor district saved with the rebuilt quay, waterfront and afternoon rendering.");
     }
 
     static NavMeshDataInstance BakeNavigation(Transform root)

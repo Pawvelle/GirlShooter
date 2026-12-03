@@ -51,6 +51,6 @@ Material:
     - _Weathering: 0
     - _WorldUVScale: 0
     m_Colors:
-    - _Color: {r: 0.20784314, g: 0.43529412, b: 0.5372549, a: 1}
+    - _Color: {r: 0.2627451, g: 0.43529412, b: 0.53333336, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

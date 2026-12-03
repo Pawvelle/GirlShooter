@@ -6,7 +6,7 @@ Mesh:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Asphalt patch +1.20_-9.24
+  m_Name: Saw cut asphalt infill
   serializedVersion: 12
   m_SubMeshes:
   - serializedVersion: 2

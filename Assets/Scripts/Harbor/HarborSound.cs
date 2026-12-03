@@ -6,7 +6,7 @@ public sealed class HarborSound : MonoBehaviour
     [SerializeField] AudioClip bed;
     [SerializeField] AudioClip pulse;
     AudioSource ambience, tension, effects;
-    AudioClip hit, confirmed, head, signal, alert, steel, cloth, step, injury;
+    AudioClip hit, confirmed, head, signal, alert, steel, cloth, step, injury, blast;
     float threat;
 
     public void Configure(AudioClip ambientLoop, AudioClip actionLoop)
@@ -29,6 +29,7 @@ public sealed class HarborSound : MonoBehaviour
         steel = Tone("Steel strike", .16f, 1990f, 1040f, .31f, .68f);
         cloth = Tone("Cloth strike", .105f, 130f, 57f, .63f, .28f);
         step = Tone("Wet step", .15f, 108f, 63f, .42f, .55f);
+        blast = BlastCue();
         injury = Tone("Body impact", .17f, 82f, 40f, .52f, .24f);
     }
 
@@ -65,6 +66,37 @@ public sealed class HarborSound : MonoBehaviour
         effects.PlayOneShot(body ? cloth : steel, Mathf.Lerp(.47f, .045f, Mathf.Clamp01(distance / 37f)));
     }
 
+    public void Blast(Vector3 where)
+    {
+        var listener = Camera.main;
+        float distance = listener == null ? 0f : Vector3.Distance(listener.transform.position, where);
+        effects.PlayOneShot(blast, .78f / (1f + distance * .068f));
+    }
+
+    static AudioClip BlastCue()
+    {
+        const int sampleRate = 24000;
+        var data = new float[sampleRate];
+        var random = new System.Random(619);
+        float phase = 0f, low = 0f, rumble = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / sampleRate;
+            float noise = (float)random.NextDouble() * 2f - 1f;
+            low += (noise - low) * .093f;
+            rumble += (low - rumble) * .047f;
+            phase += Mathf.Lerp(114f, 36f, Mathf.Clamp01(t * 6.2f)) * 2f * Mathf.PI / sampleRate;
+            float attack = Mathf.Min(t * 710f, 1f);
+            float crack = (noise - low) * Mathf.Exp(-39f * t) * .30f;
+            float body = Mathf.Sin(phase) * Mathf.Exp(-9.5f * t) * .49f;
+            float tail = (low * .28f + rumble * .62f) * (1f - t) * Mathf.Exp(-3.7f * t);
+            data[i] = Mathf.Clamp((crack + body + tail) * attack, -.94f, .94f);
+        }
+        var clip = AudioClip.Create("Canister blast", data.Length, 1, sampleRate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
     static AudioClip Tone(string name, float duration, float start, float end, float strength, float grit)
     {
         const int sampleRate = 24000;
@@ -87,7 +119,7 @@ public sealed class HarborSound : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach (var clip in new[] { hit, confirmed, head, signal, alert, steel, cloth, step, injury })
+        foreach (var clip in new[] { hit, confirmed, head, signal, alert, steel, cloth, step, injury, blast })
             if (clip != null) Destroy(clip);
     }
 }

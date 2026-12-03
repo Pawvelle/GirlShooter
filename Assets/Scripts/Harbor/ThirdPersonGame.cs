@@ -679,7 +679,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     {
         if (phase != Phase.Play) return;
         cameraMotion -= 0.08f;
-        sound.Impact(center, false);
+        sound.Blast(center);
 
         for (int i = bots.Count - 1; i >= 0; i--)
         {

@@ -88,6 +88,9 @@ Shader "Hidden/GirlShooter/HarborGrade"
             float _DashPulse;
             float _DeathWeight;
             float _Daylight;
+            float _UseHarborContact;
+            sampler2D _HarborContact;
+            float4 _HarborContact_TexelSize;
 
             half3 HarborTone(half3 color)
             {
@@ -102,9 +105,33 @@ Shader "Hidden/GirlShooter/HarborGrade"
             half3 AfternoonTone(half3 color)
             {
                 half peak = max(color.r, max(color.g, color.b));
-                half knee = max(0.0, peak - .60);
-                half shoulder = .60 + .40 * knee / (.40 + knee);
-                return color * lerp(1.0, shoulder / max(.001, peak), step(.60, peak));
+                half knee = max(0.0, peak - .46);
+                half shoulder = .46 + .54 * knee / (.54 + knee);
+                half3 compressed = color * lerp(1.0, shoulder / max(.001, peak), step(.46, peak));
+                half luma = dot(compressed, half3(.2126,.7152,.0722));
+                return lerp(compressed, luma.xxx, lerp(.095,.04,smoothstep(.045,.58,luma)));
+            }
+
+            half ReadContact(float2 uv, float center)
+            {
+                float2 pixel = uv * _HarborContact_TexelSize.zw - .5;
+                float2 location = (floor(pixel) + .5) * _HarborContact_TexelSize.xy;
+                float2 f = frac(pixel);
+                float sum = 0, weight = 0;
+                [unroll]
+                for (int y=0; y<2; y++)
+                {
+                    [unroll]
+                    for (int x=0; x<2; x++)
+                    {
+                        half2 data = tex2D(_HarborContact, location + float2(x,y)*_HarborContact_TexelSize.xy).rg;
+                        float w = lerp(1-f.x,f.x,x) * lerp(1-f.y,f.y,y);
+                        w *= saturate(1.0 - abs(center-data.g) / (.17 + center*.008));
+                        sum += data.r*w;
+                        weight += w;
+                    }
+                }
+                return sum / max(weight,.009);
             }
 
             float Depth(float2 uv)
@@ -147,14 +174,19 @@ Shader "Hidden/GirlShooter/HarborGrade"
                 }
 
                 float center = Depth(depthUv);
-                float2 texel = abs(_MainTex_TexelSize.xy);
-                float2 radius = texel * min(19.0, 90.0 / max(1.0, center));
-                float ao = Concavity(depthUv, float2(radius.x, 0.0), center)
-                         + Concavity(depthUv, float2(0.0, radius.y), center)
-                         + Concavity(depthUv, radius * 0.72, center)
-                         + Concavity(depthUv, float2(-radius.x, radius.y) * 0.72, center);
-                float contactFade = 1.0 - smoothstep(12.0, 31.0, center);
-                value *= 1.0 - min(0.29, ao * 0.112) * contactFade;
+                if (_UseHarborContact > .5)
+                    value *= 1.0 - ReadContact(i.uv, center)*.63;
+                else
+                {
+                    float2 texel = abs(_MainTex_TexelSize.xy);
+                    float2 radius = texel * min(19.0, 90.0 / max(1.0, center));
+                    float ao = Concavity(depthUv, float2(radius.x, 0.0), center)
+                             + Concavity(depthUv, float2(0.0, radius.y), center)
+                             + Concavity(depthUv, radius * 0.72, center)
+                             + Concavity(depthUv, float2(-radius.x, radius.y) * 0.72, center);
+                    float contactFade = 1.0 - smoothstep(12.0, 31.0, center);
+                    value *= 1.0 - min(0.29, ao * 0.112) * contactFade;
+                }
                 value += tex2D(_HarborGlow, i.uv).rgb * lerp(.11, .041, _Daylight);
                 value = _Daylight > .5 ? AfternoonTone(value) : HarborTone(value);
 
@@ -172,6 +204,70 @@ Shader "Hidden/GirlShooter/HarborGrade"
                 float grain = frac(52.9829189 * frac(dot(floor(i.uv * _MainTex_TexelSize.zw), float2(0.06711056, 0.00583715))));
                 value = max(0.0, value + (grain - 0.5) * 0.002 * (1.0 - _Daylight));
                 return half4(value, 1.0);
+            }
+            ENDCG
+        }
+        // Pass 3: metric-radius, normal-facing ambient occlusion in half-resolution view space.
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.0
+            #pragma vertex vert_img
+            #pragma fragment Contact
+            #include "UnityCG.cginc"
+
+            UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+            float4 _MainTex_TexelSize;
+            float2 _ProjectionScale;
+
+            float EyeDepth(float2 uv)
+            {
+                return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,saturate(uv)));
+            }
+
+            float3 Position(float2 uv,float depth)
+            {
+                return float3((uv*2.0-1.0)*_ProjectionScale,1.0)*depth;
+            }
+
+            float3 AxisDelta(float2 uv,float2 axis,float depth,float3 center)
+            {
+                float dp = EyeDepth(uv+axis);
+                float dm = EyeDepth(uv-axis);
+                return abs(dp-depth)<abs(dm-depth) ? Position(uv+axis,dp)-center
+                                                  : center-Position(uv-axis,dm);
+            }
+
+            half4 Contact(v2f_img input) : SV_Target
+            {
+                float2 uv = input.uv;
+                #if UNITY_UV_STARTS_AT_TOP
+                if (_MainTex_TexelSize.y < 0) uv.y=1.0-uv.y;
+                #endif
+                float z = EyeDepth(uv);
+                if (z > 37.0) return half4(0,z,0,1);
+                float3 center = Position(uv,z);
+                float2 px = abs(_MainTex_TexelSize.xy);
+                float3 dx = AxisDelta(uv,float2(px.x,0),z,center);
+                float3 dy = AxisDelta(uv,float2(0,px.y),z,center);
+                float3 n = cross(dy,dx);
+                n *= rsqrt(max(1e-14,dot(n,n)));
+                float2 radius = .74 / max(.05,2.0*z*_ProjectionScale);
+                const float2 offsets[8] = {
+                    float2(.38,0), float2(.58,.58), float2(0,.39), float2(-.58,.58),
+                    float2(-.38,0), float2(-.58,-.58), float2(0,-.39), float2(.58,-.58)
+                };
+                float hits = 0;
+                [unroll]
+                for(int i=0;i<8;i++)
+                {
+                    float2 tap = uv + offsets[i]*radius;
+                    float3 delta = Position(tap,EyeDepth(tap))-center;
+                    float sq = dot(delta,delta);
+                    float angle = dot(delta,n)*rsqrt(max(sq,1e-5));
+                    hits += saturate((angle-.09)*2.2)*(1.0-smoothstep(.058,.50,sq));
+                }
+                return half4(saturate(hits*.205)*(1.0-smoothstep(16.0,37.0,z)),z,0,1);
             }
             ENDCG
         }

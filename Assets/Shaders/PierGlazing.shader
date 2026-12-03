@@ -26,13 +26,13 @@ Shader "GirlShooter/Pier Vehicle Glazing"
             half3 view = normalize(_WorldSpaceCameraPos.xyz - input.worldPos);
             half3 reflected = reflect(-view, n);
             half rim = pow(1.0 - saturate(dot(view, n)), 3.0);
-            // Soft sky bands break up large planar panes while the BRDF supplies the local specular response.
-            half sky = smoothstep(-.05, .53, reflected.y);
-            half shoulder = smoothstep(.21, .37, reflected.y) * (1.0 - smoothstep(.44, .57, reflected.y));
-            surface.Albedo = _Color.rgb * (.34 + sky * .19);
-            surface.Emission = _SkyTint.rgb * (.045 + sky * .17 + shoulder * .034 + rim * .086);
-            surface.Metallic = .04;
-            surface.Smoothness = .63;
+            // The Standard BRDF receives the local cubemap. Keep the cabin contribution
+            // dark and add only the portion of skylight the pane actually faces.
+            half sky = smoothstep(.15,.78,reflected.y);
+            surface.Albedo = _Color.rgb * .32;
+            surface.Emission = _SkyTint.rgb * sky * (.018 + rim*.03);
+            surface.Metallic = .19;
+            surface.Smoothness = .83;
             surface.Occlusion = .9;
             surface.Alpha = 1;
         }

@@ -182,11 +182,14 @@ public static partial class HarborStage
             RainPipe(root, width * .5f - .65f, height);
             if (lettering == "TIDE MARKET" || lettering == "MOONLIT CUSTOMS")
                 ArcadeServiceEnd(root, width, left);
+            HideArtShell(root);
             if (lettering == "LANTERN HOUSE")
-            {
-                foreach (var old in root.GetComponentsInChildren<MeshRenderer>())
-                    old.enabled = false;
                 PierModel(root, "Lantern House", Vector3.zero, Quaternion.identity);
+            else
+            {
+                string model = lettering == "TIDE MARKET" ? "Tide Market Block"
+                    : lettering == "FERRY OFFICES" ? "Signal Exchange Block" : "Customs Services Block";
+                Borough(root, model, Vector3.zero, Quaternion.identity, width, depth + 1.11f, height);
             }
         }
 
@@ -362,32 +365,9 @@ public static partial class HarborStage
 
         void FerryWorks()
         {
-            var terminal = NewGroup("Ferry works · north landmark", backdrop, new Vector3(0f,-.30f,43.0f));
-            Box(terminal,"Ferry shed wings", new Vector3(0f,3.11f,2.3f), new Vector3(19.8f,6.22f,10.1f), pierStone);
-            Box(terminal,"Tall railway equipment hall", new Vector3(0f,5.17f,1.8f), new Vector3(13.3f,10.34f,11.1f), facadeBrick);
-            for (int i = -2; i <= 2; i++)
-            {
-                float x = i * 2.45f;
-                Box(terminal,"Masonry buttress", new Vector3(x+1.24f,5.11f,-3.94f),
-                    new Vector3(.25f,10.18f,.35f), pierStone);
-                ArchitecturePiece(terminal, "Ferry hall high arch", new Vector3(x,8.44f,-3.98f),
-                    new Vector3(1.63f,.96f,.26f),archBlocks,pierStone);
-                ArchitecturePiece(terminal, "Ferry hall arched glass", new Vector3(x,8.43f,-3.77f),
-                    new Vector3(1.64f,.95f,1f),doorFan,i % 2 == 0 ? interiorGold : interiorBlue);
-                Box(terminal,"Ferry upper clerestory", new Vector3(x,7.93f,-3.785f),
-                    new Vector3(1.63f,1.13f,.045f),i % 2 == 0 ? interiorGold : interiorBlue);
-                Box(terminal,"Clerestory spine", new Vector3(x,8.49f,-3.89f),
-                    new Vector3(.055f,1.87f,.055f),windowFrame);
-            }
-            Cornice(terminal,10.29f,13.52f,pierStone);
-            ArchitecturePiece(terminal,"Ferry hall hipped roof", new Vector3(0f,10.34f,1.7f),
-                new Vector3(14.05f,4.03f,11.75f),pitchedRoof,roofTile);
-            Box(terminal,"Roof ventilator riser", new Vector3(0f,14.29f,1.6f), new Vector3(4.23f,.69f,1.94f), windowFrame);
-            Box(terminal,"Ventilator canopy", new Vector3(0f,14.66f,1.6f), new Vector3(4.65f,.12f,2.28f), roofTile);
-            for (int i=-3;i<=3;i++)
-                Box(terminal,"Cupola louvers", new Vector3(i*.54f,14.24f,.612f), new Vector3(.41f,.43f,.04f),roofTile);
-            NeonBillboard(terminal, "Ferry works signboard", "Sign_NorthGantry.png",
-                new Vector3(0f, 5.10f, -3.98f), new Vector3(5.6f, 2.2f, 0.14f), Quaternion.identity);
+            var terminal = NewGroup("Ferry works · north landmark", quays, new Vector3(0f,-.30f,43.0f));
+            var hall = PierModel(terminal, "Ferry Works Hall", new Vector3(0f, 0f, -3.7f), Quaternion.identity);
+            hall.localScale = new Vector3(1.05f, 1.13f, 1.04f);
         }
 
         static Mesh BuildArch()

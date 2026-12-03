@@ -17,54 +17,20 @@ public static partial class HarborStage
             for (int bay = 0; bay < 4; bay++)
             {
                 float z = -11.8f + bay * 6.8f;
-                var frame = bay == 0 ? NewGroup("Intake bay gameplay frame", shed, Vector3.zero) : shed;
+                var frame = NewGroup("Loading bay collision frame", shed, Vector3.zero);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float x = side * 5.46f;
-                    Box(frame, "Concrete crash shoe", new Vector3(x, 0.35f, z), new Vector3(.85f,.7f,.82f), wall, true);
-                    Box(frame, "Riveted column", new Vector3(x, 3.03f, z), new Vector3(.31f,5.45f,.32f), painted, true);
-                    for (int lip = -1; lip <= 1; lip += 2)
-                    {
-                        Box(frame, "Column flange", new Vector3(x, 3.11f, z + lip * .171f),
-                            new Vector3(.48f, 5.39f, .071f), roof);
-                        Box(frame, "Column foot", new Vector3(x, .72f, z),
-                            new Vector3(.64f,.09f,.58f), roof);
-                    }
-                    for (int stripe = 0; stripe < 3; stripe++)
-                    {
-                        var mark = Box(frame, "Crash shoe safety marking", new Vector3(x - .24f + stripe * .235f, .47f, z - .416f),
-                            new Vector3(.095f,.27f,.012f), yellow);
-                        mark.localRotation = Quaternion.Euler(0f,0f,28f);
-                    }
-                    Vector3 foot = new Vector3(x, 4.75f, z);
-                    Vector3 top = new Vector3(side * 4.42f, 5.91f, z);
-                    BoxBeam(frame, "Column gusset", foot, top, .12f, roof);
+                    SolidVolume(frame, "Concrete crash shoe", new Vector3(x, 0.35f, z), new Vector3(.85f,.7f,.82f));
+                    SolidVolume(frame, "Riveted column", new Vector3(x, 3.03f, z), new Vector3(.31f,5.45f,.32f));
                     Box(shed, "Overhead runway rail", new Vector3(side * 4.96f, 5.44f, z + 3.37f),
                         new Vector3(.19f,.26f,6.82f), painted);
                 }
 
-                Box(frame, "Portal girder", new Vector3(0f,5.77f,z),
-                    new Vector3(11.48f,.37f,.37f), painted);
-                Box(frame, "Lower truss chord", new Vector3(0f,6.0f,z), new Vector3(11.82f,.11f,.17f), roof);
-                Box(frame, "Upper truss chord", new Vector3(0f,6.57f,z), new Vector3(11.82f,.13f,.2f), roof);
-                for (int joist = -5; joist < 5; joist++)
-                {
-                    float x = joist * 1.12f;
-                    BoxBeam(frame, "Truss diagonal", new Vector3(x,6.05f,z),
-                        new Vector3(x + .59f,6.52f,z), .085f, metal);
-                    BoxBeam(frame, "Truss diagonal", new Vector3(x + .59f,6.52f,z),
-                        new Vector3(x + 1.12f,6.05f,z), .085f, metal);
-                }
-
-                if (bay == 0)
-                {
-                    foreach (var old in frame.GetComponentsInChildren<MeshRenderer>())
-                        old.enabled = false;
-                    PierModel(shed, "Loading Shed Bent", new Vector3(0f, 0f, z), Quaternion.identity);
-                }
-
-                // The entrance and exit are uncovered loading aprons between the structural portals.
-                if (bay == 1 || bay == 2) WorkshopRoof(shed, z, bay, roof, painted);
+                PierModel(shed, bay == 0 ? "Loading Shed Bent" : "Loading Shed Interior Bent",
+                    new Vector3(0f, 0f, z), Quaternion.identity);
+                if (bay == 1 || bay == 2)
+                    PierModel(shed, "Folded Loading Roof", new Vector3(0f, 0f, z), Quaternion.identity);
             }
 
             ShedLight(shed, new Vector3(-4.36f,5.65f,-13.2f), new Vector3(.4f,.1f,-7.63f),
@@ -165,36 +131,6 @@ public static partial class HarborStage
                 "#FF9F6F",.92f,3.8f);
             Box(bay,"Pump junction warning bead",pilot.transform.localPosition+Vector3.right*.11f,
                 new Vector3(.072f,.081f,.069f),lampglow);
-        }
-
-        void WorkshopRoof(Transform shed, float z, int bay, Material roof, Material frame)
-        {
-            const int widthSegments = 12;
-            Vector3 At(int step, float localZ)
-            {
-                float x = (step-6) * .97f;
-                float arch = 6.69f + .91f * (1f - Mathf.Pow(Mathf.Abs(x)/5.82f,1.55f));
-                return new Vector3(x,arch,localZ);
-            }
-
-            for (int i = 0; i < widthSegments; i++)
-            {
-                Vector3 a = At(i,z), b = At(i+1,z);
-                BoxBeam(shed,"Rolled canopy arch rib",a,b,.118f,frame);
-                Vector3 seam = At(i,z+3.39f);
-                Box(shed,"Raised standing seam",seam,new Vector3(.044f,.071f,6.72f),frame);
-                bool skylight = i >= 4 && i <= 7 && (bay!= 1 || i==5 || i==6);
-                if (skylight)
-                {
-                    for (int brace=1;brace<4;brace++)
-                        BoxBeam(shed, "Skylight crossbar", At(i,z+brace*1.68f), At(i+1,z+brace*1.68f),.061f,frame);
-                    continue;
-                }
-
-                var panel = Box(shed, "Segmented zinc canopy", (a + b)*.5f+Vector3.forward*3.398f,
-                    new Vector3(Vector3.Distance(a,b)+.026f,.095f,6.77f), roof);
-                panel.localRotation=Quaternion.Euler(0f,0f,Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg);
-            }
         }
 
         void WorkshopAssets(Transform parent)
