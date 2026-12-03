@@ -18,10 +18,20 @@ public static partial class HarborStage
     const string VesperRoot = "Assets/Characters/Vesper/";
 
     [MenuItem("GirlShooter/Rebuild Harbor District")]
-    public static void Build()
+    public static void Build() => Build(rebuildCombatAssets: true);
+
+    [MenuItem("GirlShooter/Rebuild Harbor Art")]
+    public static void BuildArt() => Build(rebuildCombatAssets: false);
+
+    static void Build(bool rebuildCombatAssets)
     {
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        var locomotion = TacticalAnimationBuilder.BuildAll();
+        var locomotion = rebuildCombatAssets ? TacticalAnimationBuilder.BuildAll()
+            : AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(Art + "Rifle Locomotion.controller");
+        const string rivalPath = Art + "Kite-04 Patrol Automat.prefab";
+        var savedBot = AssetDatabase.LoadAssetAtPath<GameObject>(rivalPath);
+        if (locomotion == null || (!rebuildCombatAssets && savedBot == null))
+            throw new InvalidOperationException("Harbor combat assets are missing. Run Rebuild Harbor District first.");
         var hero = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Characters/Shino/Shino.vrm");
         if (hero == null) throw new InvalidOperationException("Humanoid player base model (Shino.vrm) import failed.");
 
@@ -44,19 +54,18 @@ public static partial class HarborStage
         player.name = "Vesper · Neon Harbor";
         player.transform.SetPositionAndRotation(new Vector3(-.55f, .021f, -20.14f), Quaternion.Euler(0f, 3.5f, 0f));
 
-        var bot = MechanicalHound(stage, gunshot, reload);
-        var savedBot = PrefabUtility.SaveAsPrefabAsset(bot, Art + "Kite-04 Patrol Automat.prefab");
-        Object.DestroyImmediate(bot);
+        if (rebuildCombatAssets)
+        {
+            var bot = MechanicalHound(stage, gunshot, reload);
+            savedBot = PrefabUtility.SaveAsPrefabAsset(bot, rivalPath);
+            Object.DestroyImmediate(bot);
+        }
 
         var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
         var camera = cameraObject.AddComponent<Camera>();
         cameraObject.AddComponent<AudioListener>();
-        cameraObject.AddComponent<HarborRoadReflection>();
-        cameraObject.AddComponent<HarborGrade>().Configure(
-            Shader.Find("Hidden/GirlShooter/HarborGrade"),
-            Shader.Find("Hidden/GirlShooter/HarborLightShafts"),
-            Shader.Find("Hidden/GirlShooter/HarborLampDepth"),
-            stage.AtmosphereLights.ToArray());
+        cameraObject.AddComponent<HarborGrade>().Configure(Shader.Find("Hidden/GirlShooter/HarborGrade"));
+        camera.renderingPath = RenderingPath.Forward;
         camera.clearFlags = CameraClearFlags.Skybox;
         camera.allowHDR = true;
         camera.allowMSAA = true;
@@ -89,7 +98,7 @@ public static partial class HarborStage
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new IOException("Main scene could not be saved.");
         AssetDatabase.SaveAssets();
-        Debug.Log("Neon Harbor District built: Vesper heroine, tactical animations, HBR-30X, and night scene saved.");
+        Debug.Log("Harbor district saved with the blue-hour lighting and environment presets.");
     }
 
     static NavMeshDataInstance BakeNavigation(Transform root)
@@ -375,10 +384,10 @@ public static partial class HarborStage
             mat.SetFloat("_ShadeSoftness", mode == 0 ? 0.18f : 0.09f);
             mat.SetFloat("_Smoothness", smooth);
             mat.SetFloat("_Metallic", metal);
-            mat.SetColor("_SpecularColor", new Color(0.88f, 0.94f, 1.0f));
-            mat.SetColor("_RimColor", rimCol);
+            mat.SetColor("_SpecularColor", new Color(.92f, .92f, .89f));
+            mat.SetColor("_RimColor", Color.Lerp(rimCol, new Color(.80f, .81f, .78f), .58f));
             mat.SetFloat("_RimPower", mode == 1 ? 3.8f : 4.4f);
-            mat.SetFloat("_RimStrength", rimStr);
+            mat.SetFloat("_RimStrength", rimStr * .78f);
             mat.SetColor("_OutlineColor", new Color(0.08f, 0.06f, 0.14f, 1f));
             mat.SetFloat("_OutlineWidth", outlineW);
             mat.SetFloat("_Cutoff", cutoff);
@@ -487,11 +496,12 @@ public static partial class HarborStage
         model.transform.localPosition = Vector3.zero;
         model.transform.localRotation = Quaternion.identity;
 
-        Material dark = art.Material("Gun graphite", "#1C222D", 0.52f, 0.62f);
-        Material metal = art.Material("Gun steel", "#5C6C7D", 0.60f, 0.78f);
-        Material polymer = art.Material("Gun ivory polymer", "#B6BAC4", 0.34f, 0.12f);
-        Material gold = art.Material("Gun gold trim", "#C29C64", 0.75f, 0.85f);
-        Material cyan = art.Practical("Gun neon cyan", "#8ACCE8", 1.8f);
+        Material dark = art.Material("Gun graphite", "#434849", .26f, .58f);
+        Material metal = art.Material("Gun steel", "#798185", .44f, .70f);
+        Material polymer = art.Material("Gun ivory polymer", "#BBB7A7", .25f, 0f);
+        Material rubber = art.Material("Gun grip rubber", "#363733", .12f);
+        Material gold = art.Material("Gun gold trim", "#9E8257", .39f, .62f);
+        Material cyan = art.Practical("Gun neon cyan", "#A6BDB8", .8f);
 
         foreach (var ren in model.GetComponentsInChildren<MeshRenderer>(true))
         {
@@ -503,6 +513,7 @@ public static partial class HarborStage
                 if (mn.Contains("Graphite")) mats[i] = dark;
                 else if (mn.Contains("Steel")) mats[i] = metal;
                 else if (mn.Contains("Ivory")) mats[i] = polymer;
+                else if (mn.Contains("Rubber")) mats[i] = rubber;
                 else if (mn.Contains("Gold")) mats[i] = gold;
                 else if (mn.Contains("Cyan")) mats[i] = cyan;
             }

@@ -8,10 +8,11 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: "Barrier \xB7 weathered concrete"
-  m_Shader: {fileID: 4800000, guid: c744be43a1e3f40809975db2168157f6, type: 3}
+  m_Shader: {fileID: 4800000, guid: 18b987ad4df034fd59eafdd6f4ed8e22, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
+  - _HARBOR_NORMAL
   - _NORMALMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
@@ -40,16 +41,26 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SurfaceMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _BumpScale: 0.35
+    - _AlbedoStrength: 0.68
+    - _BumpScale: 0.24
     - _GlossMapScale: 0.75
-    - _Glossiness: 0.34
-    - _Metallic: 0.04
+    - _Glossiness: 0.23
+    - _Metallic: 0
     - _OcclusionStrength: 0.6
+    - _UseMask: 0
+    - _UseNormal: 1
+    - _Variation: 0.2
+    - _Weathering: 0
     - _Wetness: 0.35
+    - _WorldUVScale: 0
     m_Colors:
-    - _Color: {r: 0.5568628, g: 0.57254905, b: 0.61960787, a: 1}
+    - _Color: {r: 0.6431373, g: 0.627451, b: 0.57254905, a: 1}
     - _MoonRim: {r: 0.29803923, g: 0.5764706, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

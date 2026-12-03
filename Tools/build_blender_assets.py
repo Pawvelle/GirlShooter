@@ -558,6 +558,7 @@ def build_rifle():
     m_dark = make_mat("Gun_Graphite", (0.09, 0.11, 0.15, 1.0), metallic=0.65, roughness=0.38)
     m_steel = make_mat("Gun_Steel", (0.28, 0.33, 0.40, 1.0), metallic=0.85, roughness=0.28)
     m_ivory = make_mat("Gun_Ivory", (0.76, 0.78, 0.83, 1.0), metallic=0.15, roughness=0.32)
+    m_rubber = make_mat("Gun_Rubber", (0.04, 0.043, 0.04, 1.0), roughness=0.88)
     m_gold = make_mat("Gun_GoldTrim", (0.82, 0.64, 0.38, 1.0), metallic=0.88, roughness=0.24)
     m_cyan = make_mat("Gun_NeonCyan", (0.20, 0.92, 1.0, 1.0), metallic=0.1, roughness=0.15,
                       emission=(0.25, 0.95, 1.0, 1.0), emission_strength=3.5)
@@ -587,11 +588,11 @@ def build_rifle():
     parts.append(add_cyl("MuzzleCollar", (0, 0.452, 0.010), 0.020, 0.014, m_gold, rot=(math.radians(90), 0, 0), bevel=0.001))
 
     # Ergonomic pistol grip + trigger guard
-    parts.append(add_box("PistolGrip", (0, -0.032, -0.068), (0.030, 0.040, 0.098), m_dark,
+    parts.append(add_box("PistolGrip", (0, -0.032, -0.068), (0.030, 0.040, 0.098), m_rubber,
                          rot=(math.radians(-22), 0, 0), bevel=0.006, segments=2))
     parts.append(add_box("TriggerGuard", (0, 0.020, -0.058), (0.018, 0.065, 0.008), m_steel, bevel=0.002))
     # Angled tactical foregrip
-    parts.append(add_box("Foregrip", (0, 0.245, -0.056), (0.028, 0.034, 0.072), m_dark,
+    parts.append(add_box("Foregrip", (0, 0.245, -0.056), (0.028, 0.034, 0.072), m_rubber,
                          rot=(math.radians(15), 0, 0), bevel=0.005))
 
     # Skeletal stock + cheek rest + buttpad
@@ -599,7 +600,7 @@ def build_rifle():
     parts.append(add_box("StockLower", (0, -0.135, -0.022), (0.020, 0.15, 0.016), m_dark,
                          rot=(math.radians(-12), 0, 0), bevel=0.002))
     parts.append(add_box("CheekRest", (0, -0.145, 0.028), (0.036, 0.085, 0.020), m_ivory, bevel=0.005))
-    parts.append(add_box("ButtPad", (0, -0.228, -0.008), (0.034, 0.024, 0.095), m_dark, bevel=0.005))
+    parts.append(add_box("ButtPad", (0, -0.228, -0.008), (0.034, 0.024, 0.095), m_rubber, bevel=0.005))
 
     # Sleek low-profile holographic reflex sight
     parts.append(add_box("SightBase", (0, 0.07, 0.048), (0.032, 0.072, 0.012), m_dark, bevel=0.002))

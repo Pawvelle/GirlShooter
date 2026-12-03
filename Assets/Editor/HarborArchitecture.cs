@@ -13,14 +13,14 @@ public static partial class HarborStage
 
         void ArchitecturalMaterials()
         {
-            facadeBrick = ArchitectureSurface("Wharf kiln brick", "sandstone_brick_wall_01", "#6C6A78", .62f);
-            pierStone = ArchitectureSurface("Wharf carved limestone", "old_sandstone_02", "#7E889C", .53f);
-            coping = Material("Wharf trim stone", "#6A7184", .37f, 0f, concrete, 1.23f, true);
-            roofTile = Material("Wharf folded zinc", "#273547", .55f, .46f, concrete, 1.75f, true);
-            windowFrame = Material("Wharf dark bronze glazing frames", "#292D3A", .51f, .45f, null, 1f, true);
-            interiorDark = Material("Wharf darkened recessed glazing", "#162C3D", .86f, .45f);
+            facadeBrick = ArchitectureSurface("Wharf kiln brick", "sandstone_brick_wall_01", "#A88F7E", .34f);
+            pierStone = ArchitectureSurface("Wharf carved limestone", "old_sandstone_02", "#A8A498", .29f);
+            coping = Material("Wharf trim stone", "#AAA392", .24f, 0f, concrete, 1.23f);
+            roofTile = Material("Wharf folded zinc", "#565D62", .35f, .39f, concrete, 1.75f);
+            windowFrame = Material("Wharf dark bronze glazing frames", "#514941", .33f, .43f, null, 1f);
+            interiorDark = Material("Wharf darkened recessed glazing", "#3A4B53", .60f, .12f);
             interiorGold = WindowGlass("Wharf glass · golden recess", "#F0B97C", .90f);
-            interiorBlue = WindowGlass("Wharf glass · moonlit recess", "#9EC2DC", .72f);
+            interiorBlue = WindowGlass("Wharf glass · moonlit recess", "#A6BBC0", .56f);
             warmLantern = Glow("Wharf lantern opal glass", "#FFD89B", 2.2f);
             archBlocks = ArchitectureMesh("Carved Wharf arch", BuildArch);
             doorFan = ArchitectureMesh("Wharf arched glazing", BuildDoorFan);
@@ -57,11 +57,11 @@ public static partial class HarborStage
                 importer.SaveAndReimport();
             }
             var shading = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            material.SetTexture("_OcclusionMap", shading);
-            material.SetFloat("_OcclusionStrength", .62f);
-            material.SetTexture("_MetallicGlossMap", shading);
-            material.SetFloat("_GlossMapScale", .85f);
-            material.EnableKeyword("_METALLICGLOSSMAP");
+            material.SetTexture("_SurfaceMap", shading);
+            material.SetFloat("_OcclusionStrength", .58f);
+            material.SetFloat("_Weathering", .13f);
+            material.SetFloat("_UseMask", 1f);
+            material.EnableKeyword("_HARBOR_MASK");
             return material;
         }
 
@@ -163,7 +163,7 @@ public static partial class HarborStage
             NeonBillboard(root, "Enamel address signboard", texFile,
                 new Vector3(boardX, groundBayHeight - .32f, -.32f),
                 new Vector3(Mathf.Min(width, 3.30f), 1.38f, .12f),
-                Quaternion.identity, left ? "#F0BC78" : "#80D2F4", 0.85f);
+                Quaternion.identity);
 
             // Ground-floor sloped architectural awnings over arcade bays
             var awning = Box(root, "Ground storefront awning", new Vector3(0f, spring + 0.18f, -.66f),
@@ -180,6 +180,44 @@ public static partial class HarborStage
             }
             RainPipe(root, -width * .5f + .64f, height);
             RainPipe(root, width * .5f - .65f, height);
+            if (lettering == "TIDE MARKET" || lettering == "MOONLIT CUSTOMS")
+                ArcadeServiceEnd(root, width, left);
+        }
+
+        void ArcadeServiceEnd(Transform root, float width, bool market)
+        {
+            int side = market ? -1 : 1;
+            var service = NewGroup("Arcade service elevation", root,
+                new Vector3(side * (width * .5f + .045f), 0f, 3.23f));
+            service.localRotation = Quaternion.Euler(0f, side > 0 ? -90f : 90f, 0f);
+            var enamel = market ? roofTile : teal;
+            Box(service, "Folding service door casing", new Vector3(0f, 1.73f, -.08f),
+                new Vector3(2.64f, 3.22f, .31f), enamel);
+            Box(service, "Door recess", new Vector3(0f, 1.68f, -.25f),
+                new Vector3(2.37f, 2.96f, .07f), windowFrame);
+            for (int i = 0; i < 9; i++)
+                Box(service, "Pressed shutter panel", new Vector3(0f, .40f + i * .302f, -.29f),
+                    new Vector3(2.26f, .26f, .08f), enamel);
+            Box(service, "Service door lintel", new Vector3(0f, 3.29f, -.31f),
+                new Vector3(2.87f, .18f, .49f), coping);
+
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x = i * .66f;
+                Box(service, "Ventilation recess", new Vector3(x, 5.57f, -.067f),
+                    new Vector3(1.03f, .84f, .23f), windowFrame);
+                for (int slat = 0; slat < 4; slat++)
+                {
+                    var vane = Box(service, "Rain baffle", new Vector3(x, 5.28f + slat * .17f, -.21f),
+                        new Vector3(.89f, .073f, .10f), metal);
+                    vane.localRotation = Quaternion.Euler(25f, 0f, 0f);
+                }
+            }
+
+            Box(service, "Service schedule plate", new Vector3(0f, 3.79f, -.16f),
+                new Vector3(1.89f, .50f, .10f), market ? red : teal);
+            Label(service, market ? "MARKET SERVICE" : "CUSTOMS STAFF",
+                new Vector3(0f, 3.79f, -.221f), 0f, "#DDCCAA", .028f);
         }
 
         void ArcadeBay(Transform root, float x, float width, int i, float spring, float radius, float rise,
@@ -310,13 +348,10 @@ public static partial class HarborStage
             glow.renderMode = LightRenderMode.Auto;
             if (!shadow) return;
             var pool = NightLight(lantern, "Lantern projected pool", new Vector3(0f,-.07f,-.19f),
-                LightType.Spot, "#FFDFB8", 2.8f, 6.2f);
+                LightType.Spot, "#FFDFB8", 1.45f, 5.4f);
             pool.transform.localRotation = Quaternion.LookRotation(new Vector3(0f,-1f,-.31f));
             pool.innerSpotAngle = 48f;
             pool.spotAngle = 89f;
-            pool.shadows = LightShadows.Soft;
-            pool.shadowStrength = .79f;
-            pool.shadowBias = .037f;
         }
 
         void FerryWorks()
@@ -346,7 +381,7 @@ public static partial class HarborStage
             for (int i=-3;i<=3;i++)
                 Box(terminal,"Cupola louvers", new Vector3(i*.54f,14.24f,.612f), new Vector3(.41f,.43f,.04f),roofTile);
             NeonBillboard(terminal, "Ferry works signboard", "Sign_NorthGantry.png",
-                new Vector3(0f, 5.10f, -3.98f), new Vector3(5.6f, 2.2f, 0.14f), Quaternion.identity, "#80D2F4", 0.8f);
+                new Vector3(0f, 5.10f, -3.98f), new Vector3(5.6f, 2.2f, 0.14f), Quaternion.identity);
         }
 
         static Mesh BuildArch()

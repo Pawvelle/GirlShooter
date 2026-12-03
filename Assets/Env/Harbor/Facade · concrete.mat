@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: "Facade \xB7 concrete"
-  m_Shader: {fileID: 4800000, guid: c744be43a1e3f40809975db2168157f6, type: 3}
+  m_Shader: {fileID: 4800000, guid: 18b987ad4df034fd59eafdd6f4ed8e22, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -59,16 +59,21 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SurfaceMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _AlbedoStrength: 0.68
     - _BumpScale: 1
     - _Cutoff: 0.5
     - _DetailNormalMapScale: 1
     - _DstBlend: 0
     - _GlossMapScale: 1
-    - _Glossiness: 0.34
+    - _Glossiness: 0.19
     - _GlossyReflections: 1
-    - _Metallic: 0.05
+    - _Metallic: 0
     - _Mode: 0
     - _OcclusionStrength: 1
     - _Parallax: 0.02
@@ -76,10 +81,15 @@ Material:
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _UVSec: 0
+    - _UseMask: 0
+    - _UseNormal: 0
+    - _Variation: 0.2
+    - _Weathering: 0.1
     - _Wetness: 0.35
+    - _WorldUVScale: 0
     - _ZWrite: 1
     m_Colors:
-    - _Color: {r: 0.45882353, g: 0.47843137, b: 0.53333336, a: 1}
+    - _Color: {r: 0.6431373, g: 0.6156863, b: 0.54901963, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _MoonRim: {r: 0.29803923, g: 0.5764706, b: 1, a: 1}
   m_BuildTextureStacks: []

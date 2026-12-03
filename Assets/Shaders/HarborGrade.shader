@@ -4,7 +4,6 @@ Shader "Hidden/GirlShooter/HarborGrade"
     {
         _MainTex ("Source", 2D) = "black" {}
         _HarborGlow ("Bloom", 2D) = "black" {}
-        _HarborHaze ("Light scattering", 2D) = "black" {}
         _DashPulse ("Dash Chromatic Pulse", Range(0, 1)) = 0.0
         _DeathWeight ("Death Screen Weight", Range(0, 1)) = 0.0
     }
@@ -40,7 +39,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
                         + SampleClamp(i.uv + float2(-px.x, -px.y)) * 0.15;
 
                 half br = max(c.r, max(c.g, c.b));
-                const half threshold = 1.18;
+                const half threshold = 1.45;
                 const half knee = 0.26;
                 half soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
                 soft = (soft * soft) / (4.0 * knee + 0.0001);
@@ -50,7 +49,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
             ENDCG
         }
 
-        // Pass 1: Dual-Kawase Downsample Blur
+        // Pass 1: compact blur at quarter resolution
         Pass
         {
             CGPROGRAM
@@ -74,36 +73,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
             ENDCG
         }
 
-        // Pass 2: Dual-Kawase Upsample Blur + Detail Merge
-        Pass
-        {
-            CGPROGRAM
-            #pragma vertex vert_img
-            #pragma fragment FragUp
-            #include "UnityCG.cginc"
-
-            sampler2D _MainTex;
-            sampler2D _BloomDown;
-            float4 _MainTex_TexelSize;
-
-            half4 FragUp(v2f_img i) : SV_Target
-            {
-                float2 d = _MainTex_TexelSize.xy * 1.25;
-                half3 sum = tex2D(_MainTex, i.uv + float2(-d.x * 2.0, 0.0)).rgb * (1.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(-d.x, d.y)).rgb * (2.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(0.0, d.y * 2.0)).rgb * (1.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(d.x, d.y)).rgb * (2.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(d.x * 2.0, 0.0)).rgb * (1.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(d.x, -d.y)).rgb * (2.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(0.0, -d.y * 2.0)).rgb * (1.0 / 12.0);
-                sum += tex2D(_MainTex, i.uv + float2(-d.x, -d.y)).rgb * (2.0 / 12.0);
-                half3 detail = tex2D(_BloomDown, i.uv).rgb;
-                return half4(sum * 0.48 + detail * 0.36, 1.0);
-            }
-            ENDCG
-        }
-
-        // Pass 3: Final ACES Filmic Tone Mapping + AO + Volumetric Shafts + Chromatic Dash Pulse
+        // Pass 2: scene-referred contact shading, tone curve and gameplay feedback.
         Pass
         {
             CGPROGRAM
@@ -113,43 +83,19 @@ Shader "Hidden/GirlShooter/HarborGrade"
 
             sampler2D _MainTex;
             sampler2D _HarborGlow;
-            sampler2D _HarborHaze;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4 _MainTex_TexelSize;
-            float4 _HarborHaze_TexelSize;
-            float _HarborHazeEnabled;
             float _DashPulse;
             float _DeathWeight;
 
-            half3 ACESFilm(half3 x)
+            half3 HarborTone(half3 color)
             {
-                half a = 2.51;
-                half b = 0.03;
-                half c = 2.43;
-                half d = 0.59;
-                half e = 0.14;
-                return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
-            }
-
-            half3 Haze(float2 uv, float depth)
-            {
-                float2 pos = uv * _HarborHaze_TexelSize.zw - 0.5;
-                float2 blend = frac(pos);
-                float2 baseUv = (floor(pos) + 0.5) * _HarborHaze_TexelSize.xy;
-                float3 scatter = 0.0;
-                float total = 0.0;
-                [unroll]
-                for (int y = 0; y < 2; y++)
-                [unroll]
-                for (int x = 0; x < 2; x++)
-                {
-                    float4 s = tex2D(_HarborHaze, baseUv + float2(x, y) * _HarborHaze_TexelSize.xy);
-                    float weight = lerp(1.0 - blend.x, blend.x, x) * lerp(1.0 - blend.y, blend.y, y);
-                    weight *= exp(-abs(s.a * 70.0 - depth) * 1.8);
-                    total += weight;
-                    scatter += s.rgb * weight;
-                }
-                return scatter / max(0.09, total);
+                const half3 weights = half3(0.2126, 0.7152, 0.0722);
+                half luminance = dot(color, weights);
+                half peak = max(color.r, max(color.g, color.b));
+                half shoulder = 1.0 + 0.40 * luminance + 0.24 * peak;
+                half saturation = lerp(0.97, 0.84, smoothstep(0.65, 2.25, peak));
+                return saturate(lerp(luminance.xxx, color, saturation) / shoulder);
             }
 
             float Depth(float2 uv)
@@ -164,8 +110,9 @@ Shader "Hidden/GirlShooter/HarborGrade"
                 float localPlane = (2.0 * a * b) / max(0.01, a + b);
                 float nearSide = abs(min(a, b) - center);
                 float farSide = abs(max(a, b) - center);
-                if (nearSide > 0.82 || farSide > 1.45) return 0.0;
-                return smoothstep(0.021, 0.17, center - localPlane);
+                float sameSurface = (1.0 - smoothstep(0.34, 0.88, nearSide))
+                                  * (1.0 - smoothstep(0.75, 1.65, farSide));
+                return sameSurface * smoothstep(0.018, 0.19, center - localPlane);
             }
 
             half4 FragComposite(v2f_img i) : SV_Target
@@ -177,7 +124,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
 
                 float2 dir = i.uv - 0.5;
                 float radial = dot(dir, dir);
-                float caOffset = (_DashPulse * 0.014 + _DeathWeight * 0.009) * radial;
+                float caOffset = (_DashPulse * 0.004 + _DeathWeight * 0.003) * radial;
                 half3 value;
                 if (caOffset > 0.0001)
                 {
@@ -197,24 +144,13 @@ Shader "Hidden/GirlShooter/HarborGrade"
                          + Concavity(depthUv, float2(0.0, radius.y), center)
                          + Concavity(depthUv, radius * 0.72, center)
                          + Concavity(depthUv, float2(-radius.x, radius.y) * 0.72, center);
-                value *= (1.0 - ao * 0.068);
+                float contactFade = 1.0 - smoothstep(12.0, 31.0, center);
+                value *= 1.0 - min(0.29, ao * 0.112) * contactFade;
+                value += tex2D(_HarborGlow, i.uv).rgb * 0.11;
+                value = HarborTone(value);
 
-                half3 bloom = tex2D(_HarborGlow, i.uv).rgb;
-                value += bloom * 0.25;
-                if (_HarborHazeEnabled > 0.5) value += Haze(i.uv, min(center, 70.0)) * 0.28;
-
-                // Luminous anime night grading + balanced ACES Filmic Tone Mapping (vibrant, zero wash-out)
-                half luma = dot(value, half3(0.2126, 0.7152, 0.0722));
-                value *= lerp(half3(0.95, 0.99, 1.06), half3(1.02, 1.00, 0.98), smoothstep(0.08, 0.72, luma));
-                value = ACESFilm(value * 1.13);
-
-                half postLuma = dot(value, half3(0.2126, 0.7152, 0.0722));
-                value = lerp(half3(postLuma, postLuma, postLuma), value, 1.12);
-
-                // Subtle vignette, death crimson-noir filter & film dither
                 float2 vig = i.uv * 2.0 - 1.0;
                 float radialDist = dot(vig, vig);
-                value *= 1.0 - saturate(radialDist * 0.36) * 0.14;
                 if (_DeathWeight > 0.001)
                 {
                     half deathLuma = dot(value, half3(0.2126, 0.7152, 0.0722));
@@ -225,7 +161,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
                     value = deathDesat;
                 }
                 float grain = frac(52.9829189 * frac(dot(floor(i.uv * _MainTex_TexelSize.zw), float2(0.06711056, 0.00583715))));
-                value = max(0.0, value + (grain - 0.5) * 0.005);
+                value = max(0.0, value + (grain - 0.5) * 0.002);
                 return half4(value, 1.0);
             }
             ENDCG

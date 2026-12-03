@@ -29,9 +29,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Strength: 0.72
+    - _Strength: 0.56
     m_Colors:
     - _Color: {r: 0.10045823, g: 0.25908878, b: 0.30443296, a: 0.62}
-    - _Tint: {r: 0.61960787, g: 0.7607843, b: 0.8627451, a: 1}
+    - _Tint: {r: 0.6509804, g: 0.73333335, b: 0.7529412, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

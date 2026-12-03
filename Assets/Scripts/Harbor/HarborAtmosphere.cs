@@ -128,7 +128,7 @@ public sealed class HarborAtmosphere : MonoBehaviour
         main.simulationSpace = ParticleSystemSimulationSpace.World;
 
         var emission = rainSystem.emission;
-        emission.rateOverTime = 420f;
+        emission.rateOverTime = 280f;
 
         var shape = rainSystem.shape;
         shape.shapeType = ParticleSystemShapeType.Box;
@@ -161,7 +161,7 @@ public sealed class HarborAtmosphere : MonoBehaviour
         main.simulationSpace = ParticleSystemSimulationSpace.World;
 
         var emission = motesSystem.emission;
-        emission.rateOverTime = 14f;
+        emission.rateOverTime = 7f;
 
         var shape = motesSystem.shape;
         shape.shapeType = ParticleSystemShapeType.Box;

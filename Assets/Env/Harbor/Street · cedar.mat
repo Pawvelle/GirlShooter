@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: "Street \xB7 cedar"
-  m_Shader: {fileID: 4800000, guid: c744be43a1e3f40809975db2168157f6, type: 3}
+  m_Shader: {fileID: 4800000, guid: 18b987ad4df034fd59eafdd6f4ed8e22, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -59,8 +59,13 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SurfaceMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _AlbedoStrength: 0.68
     - _BumpScale: 1
     - _Cutoff: 0.5
     - _DetailNormalMapScale: 1
@@ -76,7 +81,12 @@ Material:
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _UVSec: 0
+    - _UseMask: 0
+    - _UseNormal: 0
+    - _Variation: 0.2
+    - _Weathering: 0
     - _Wetness: 0.35
+    - _WorldUVScale: 0
     - _ZWrite: 1
     m_Colors:
     - _Color: {r: 0.44705883, g: 0.32156864, b: 0.27058825, a: 1}

@@ -205,8 +205,9 @@ Shader "GirlShooter/AnimeHero"
 
                 // Natural night ambient SH (no artificial cyan shadow wash)
                 half3 sh = clamp(ShadeSH9(half4(worldN, 1.0)), half3(0.06, 0.06, 0.08), half3(0.35, 0.36, 0.40));
-                half3 lightCol = min(half3(0.95, 0.96, 1.00), max(half3(0.18, 0.20, 0.25), _LightColor0.rgb));
-                half3 litColor = cel * (lightCol * (0.44 + 0.52 * finalLit) + sh * 0.36);
+                half keyLuma = dot(_LightColor0.rgb, half3(0.2126, 0.7152, 0.0722));
+                half3 lightCol = clamp(lerp(keyLuma.xxx, _LightColor0.rgb, 0.42), 0.22, 1.0);
+                half3 litColor = cel * (lightCol * (0.50 + 0.46 * finalLit) + sh * 0.36);
 
                 // Specular: Hair Angel-Ring vs Cloth/Leather/Metal Fresnel+GGX-style lobe
                 if (_Mode > 0.5 && _Mode < 1.5)
@@ -327,13 +328,17 @@ Shader "GirlShooter/AnimeHero"
 
                 half ndl = dot(worldN, L);
                 half cel = smoothstep(-0.15, 0.38, ndl);
-                half3 diff = albedoTex.rgb * _LightColor0.rgb * (cel * atten * 0.32);
+                half3 diff = albedoTex.rgb * (cel * atten * 0.32);
 
                 half specPow = exp2(9.0 * _Smoothness + 1.0);
                 half spec = pow(saturate(dot(worldN, H)), specPow) * _Smoothness * 0.25 * atten;
                 half fres = pow(1.0 - saturate(dot(worldN, V)), 3.2) * saturate(ndl * 0.5 + 0.5) * 0.18 * atten;
 
-                half3 col = min(half3(0.42, 0.42, 0.48), diff + (_SpecularColor.rgb * spec + fres) * _LightColor0.rgb);
+                half3 localLight = _LightColor0.rgb;
+                half localLuma = dot(localLight, half3(0.2126, 0.7152, 0.0722));
+                localLight = lerp(localLuma.xxx, localLight, 0.45);
+                half3 col = min(half3(0.34, 0.34, 0.34),
+                    diff * localLight * 0.65 + (_SpecularColor.rgb * spec + fres) * localLight * 0.75);
                 return half4(col, 0.0);
             }
             ENDCG

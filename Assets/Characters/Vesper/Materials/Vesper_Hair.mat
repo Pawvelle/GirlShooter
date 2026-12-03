@@ -44,7 +44,7 @@ Material:
     - _Mode: 1
     - _OutlineWidth: 0.0006
     - _RimPower: 3.8
-    - _RimStrength: 0.44
+    - _RimStrength: 0.3432
     - _ShadeSoftness: 0.09
     - _ShadeThreshold: 0.05
     - _Smoothness: 0.56
@@ -53,9 +53,9 @@ Material:
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
     - _MidColor: {r: 0.8152, g: 0.832, b: 0.88240004, a: 1}
     - _OutlineColor: {r: 0.08, g: 0.06, b: 0.14, a: 1}
-    - _RimColor: {r: 0.76, g: 0.84, b: 0.96, a: 1}
+    - _RimColor: {r: 0.7832, g: 0.8226, b: 0.8556, a: 1}
     - _SSSColor: {r: 0.95, g: 0.41999996, b: 0.37999994, a: 1}
     - _ShadeColor: {r: 0.56, g: 0.6, b: 0.72, a: 1}
-    - _SpecularColor: {r: 0.88, g: 0.94, b: 1, a: 1}
+    - _SpecularColor: {r: 0.92, g: 0.92, b: 0.89, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

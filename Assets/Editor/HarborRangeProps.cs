@@ -12,10 +12,10 @@ public static partial class HarborStage
         void RangeProps()
         {
             var root = NewGroup("Dockside equipment", props, Vector3.zero);
-            var oxidized = Material("Breakwater oxidized iron", "#253140", .38f, .44f, concrete, 1.5f, true);
-            var structural = Material("Breakwater safety enamel", "#8A473E", .46f, .34f, concrete, 2f, true);
-            var gatePaint = Material("Breakwater cargo enamel", "#224658", .44f, .40f, concrete, 2.5f, true);
-            var rubber = Material("Breakwater black rubber", "#151924", .22f, .08f, null, 1f, true);
+            var oxidized = Material("Breakwater oxidized iron", "#5C6668", .31f, .38f, concrete, 1.5f);
+            var structural = Material("Breakwater safety enamel", "#A6624B", .27f, .07f, concrete, 2f);
+            var gatePaint = Material("Breakwater cargo enamel", "#64837B", .26f, .06f, concrete, 2.5f);
+            var rubber = Material("Breakwater black rubber", "#313333", .15f, 0f, null, 1f);
             var copper = Glow("Breakwater sodium indicator", "#E58B4F", 1.8f);
             var cyan = Glow("Breakwater terminal green", "#94C2DD", 1.8f);
             var north = NewGroup("North gantry and extraction", root, Vector3.zero);
@@ -46,12 +46,12 @@ public static partial class HarborStage
             for (int i = -4; i <= 4; i++)
                 Box(north, "Gantry handrail upright", new Vector3(i * 1.25f, 8f, 26.21f), new Vector3(.055f, .92f, .053f), metal);
             NeonBillboard(north, "North gantry signboard", "Sign_NorthGantry.png",
-                new Vector3(0f, 6.85f, 24.85f), new Vector3(4.5f, 1.85f, 0.14f), Quaternion.identity, "#74D2FF", 0.9f);
+                new Vector3(0f, 6.85f, 24.85f), new Vector3(4.5f, 1.85f, 0.14f), Quaternion.identity);
 
             ShedLight(north, new Vector3(-3.9f, 7.06f, 24.99f), new Vector3(-.5f, .08f, 18.2f),
-                "#FFD092", 4.4f, 20f, 48f, copper);
+                "#FFE0B6", 3.30f, 14.0f, 48f, copper);
             var gantryCool = NightLight(north, "North gantry cool fill", new Vector3(3.6f, 7.16f, 24.93f),
-                LightType.Spot, "#78D2FF", 3.8f, 18f);
+                LightType.Spot, "#E1EBEC", 2.15f, 12.5f);
             gantryCool.transform.rotation = Quaternion.LookRotation(new Vector3(.5f, .08f, 24.8f) - gantryCool.transform.position);
             gantryCool.spotAngle = 55f;
             gantryCool.innerSpotAngle = 28f;
@@ -99,7 +99,7 @@ public static partial class HarborStage
                 Box(booth, "Gate sealed status", new Vector3(side * 2.43f, 2.34f, -.21f), new Vector3(.10f, .26f, .03f), copper);
             }
             NeonBillboard(booth, "Gate egress signboard", "Sign_Signal02.png",
-                new Vector3(0f, 2.74f, -.32f), new Vector3(3.6f, 1.45f, 0.10f), Quaternion.identity, "#74D2FF", 0.7f);
+                new Vector3(0f, 2.74f, -.32f), new Vector3(3.6f, 1.45f, 0.10f), Quaternion.identity);
             Cover.Add(new Vector3(5.79f, .1f, 21.18f));
             Cover.Add(new Vector3(-5.55f, .1f, 21.42f));
 

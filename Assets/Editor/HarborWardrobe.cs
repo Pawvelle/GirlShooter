@@ -157,7 +157,7 @@ public static partial class HarborStage
 
         int Material(string name, string color, float smooth, float metal = 0f, bool cloth = true)
         {
-            var material = art.Material((hero ? "Patrol " : "Rival ") + name, color, smooth, metal);
+            var material = art.Material((hero ? "Patrol " : "Rival ") + name, color, smooth, metal, styledSurface: false);
             if (cloth)
             {
                 material.shader = Shader.Find("GirlShooter/Tailored Fabric");

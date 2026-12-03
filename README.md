@@ -14,8 +14,9 @@
 
 ## 开发
 
-- `Assets/Scripts/Harbor` 包含第三人称战斗、人机、持枪动作、界面、体积光和湿地反射。
-- `Assets/Editor/HarborStage.cs` 是主场景生成入口。Unity 菜单 **GirlShooter → Rebuild Harbor District** 会重建主场景、角色预制件和导航网格。
+- `Assets/Scripts/Harbor` 包含第三人称战斗、人机、持枪动作、界面和港区后处理。
+- `Assets/Editor/HarborStage.cs` 是主场景生成入口。Unity 菜单 **GirlShooter → Rebuild Harbor Art** 重建主场景、材质、灯光和导航。完整生成使用 **Rebuild Harbor District**。
+- [港区美术与渲染规范](docs/ART_DIRECTION.md) 记录材质、灯光预算、实机对比和复拍方法。
 - `Assets/Characters/Harbor` 存放人形底模与蒙皮服装，`Assets/Env/Harbor` 存放环境和项目素材。
 - `Archive/HarborV1/Main.unity.bak` 和 `Archive/PreHarbor/Main.unity.bak` 存有前两套场景备份。
 
