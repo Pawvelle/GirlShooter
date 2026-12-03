@@ -57,6 +57,21 @@ def borough(kind):
     slab("Folded head course",3.103,14.16,-.22,depth+.02,.23,accent,.30)
     slab("Cornice and raised roof edge",11.19,14.32,-.10,9.14,.27,"Chalk",.41)
 
+    # Inspection galleries project from one bank of windows. Their decks and
+    # folded brackets cast readable shadows over the ground-floor frontage.
+    cx = -2.36 if signal else 2.62 if market else -.74
+    span = 5.62 if signal else 4.72
+    deck = 6.47 if market else 4.09
+    section("Galvanized gallery deck", [
+        [(cx+x,-1.02,deck-.14),(cx+x,.16,deck-.14),
+         (cx+x,.16,deck),(cx+x,-.94,deck),(cx+x,-1.02,deck-.045)]
+        for x in (-span*.5,span*.5)],"Zinc",.017)
+    for x in (cx-span*.49,cx,cx+span*.49):
+        steel_beam("Raked gallery bracket",(x,.10,deck-.86),(x,-.91,deck-.15),.115,.14,accent)
+        tube("Gallery stanchion",[(x,-.95,deck),(x,-.95,deck+.88)],.027,"Deep")
+    for height in (.34,.86):
+        tube("Returned handrail",[(cx-span*.49,.12,deck+height),(cx-span*.49,-.95,deck+height),
+             (cx+span*.49,-.95,deck+height),(cx+span*.49,.12,deck+height)],.032,"Gold")
     if market:
         for cx, span in [(-3.52,6.64),(2.72,5.44)]:
             awning=[(.15,3.23),(-.52,3.10),(-1.48,2.63),(-1.63,2.64),(-1.65,2.76),(-.48,3.25),(.15,3.36)]

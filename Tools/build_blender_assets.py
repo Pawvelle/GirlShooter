@@ -413,12 +413,24 @@ def build_vesper_outfit():
         lambda c: (0.902 <= c.z <= 0.916) and (c.y <= 0.012) and (abs(c.x) <= 0.185),
         0.0094, mat_crimson, solidify=0.0022, subdiv=1, smooth_iters=3
     )
+    canvas = make_mat("Mat_FieldCanvas", (.71,.66,.53,1), roughness=.81)
+    # Pattern the yoke and shoulder flashes on the outer shell itself. This keeps
+    # the coloured panels sewn to the sleeve throughout the animation.
+    coat_core.data.materials.append(canvas)
+    canvas_slot = len(coat_core.data.materials) - 1
+    for face in coat_core.data.polygons:
+        x, y, z = face.center
+        raised_seam = 1.285 - .38 * abs(x) + .23 * y
+        sleeve_flash = .31 < abs(x) < .35 and z > 1.288
+        if (abs(x) < .173 and z > raised_seam) or sleeve_flash:
+            face.material_index = canvas_slot
+
     coat_parts = [coat_core, arm_band_crimson, tail_peplum, tail_peplum_trim]
 
     for side in (-1, 1):
         # Separate articulated yoke and inset seam follow the same skin weights as the jacket.
         for name, low, high, offset, material in (
-            ("ShoulderYoke", 0.143, 0.221, 0.016, mat_leather),
+            ("ShoulderYoke", 0.143, 0.221, 0.016, canvas),
             ("YokeEdge", 0.168, 0.186, 0.0185, mat_trim),
         ):
             panel = extract_shell_from_skin(
@@ -463,6 +475,28 @@ def build_vesper_outfit():
         planar_uv(cuff)
         set_smooth(cuff)
         coat_parts.append(cuff)
+
+    # Drape a bound webbing loop across the coat. Each section samples the
+    # original torso so the strap follows the garment through chest and waist.
+    from mathutils.bvhtree import BVHTree
+    surface = BVHTree.FromPolygons(skin_verts, [tuple(f.vertices) for f in skin.data.polygons])
+    for side in (-1, 1):
+        rings = []
+        for row in range(25):
+            t = row / 24
+            z = .987 + .337 * t
+            cx = -.088 + .177 * t
+            corners = []
+            for dx, rise in ((-.015, .002), (-.014, .006), (.014, .006), (.015, .002)):
+                point, normal, _, _ = surface.ray_cast(Vector((cx+dx, side*.5, z)), Vector((0,-side,0)))
+                if point is None:
+                    raise ValueError("Torso surface missing under coat webbing")
+                corners.append(point + normal * (.0145 + rise))
+            rings.append(corners if side > 0 else corners[::-1])
+        strap = loft_rings("Bound field sling", rings, None, cap_ends=True,
+                           material_per_ring=[1 if i in (3,4,19) else 0 for i in range(24)],
+                           materials=[mat_leather,mat_trim])
+        coat_parts.append(strap)
 
     coat = join_objects(coat_parts, "Vesper_Coat", run_auto_uv=False)
 
@@ -645,8 +679,16 @@ def build_rifle():
                          rot=(math.radians(-22), 0, 0), bevel=0.006, segments=2))
     parts.append(add_box("TriggerGuard", (0, 0.020, -0.058), (0.018, 0.065, 0.008), m_steel, bevel=0.002))
     # Angled tactical foregrip
-    parts.append(add_box("Foregrip", (0, 0.245, -0.056), (0.028, 0.034, 0.072), m_rubber,
-                         rot=(math.radians(15), 0, 0), bevel=0.005))
+    # Oval palm swell with a flared heel and a neck tucked beneath the shroud.
+    grip_rings = []
+    for z, width, depth in [(-.111,.010,.012),(-.107,.012,.014),
+                            (-.093,.011,.013),(-.066,.013,.015),
+                            (-.044,.012,.014),(-.027,.010,.012),(-.014,.014,.018)]:
+        offset = .245 - (z + .056) * .14
+        grip_rings.append([Vector((width * math.cos(i * math.tau / 24),
+                                  offset + depth * math.sin(i * math.tau / 24), z))
+                           for i in range(24)])
+    parts.append(loft_rings("Moulded foregrip", grip_rings, m_rubber, cap_ends=True))
 
     # Skeletal stock + cheek rest + buttpad
     parts.append(add_box("StockUpper", (0, -0.14, 0.014), (0.026, 0.17, 0.024), m_steel, bevel=0.003))

@@ -432,6 +432,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         else
         {
             float speed = crouched ? 2.15f : aim ? 3.0f : (sprint ? (firingInput ? 5.65f : 6.85f) : 4.95f);
+            if (!sprint && !crouched)
+                speed *= Mathf.Lerp(1f, aim ? .82f : .73f, Mathf.Abs(axes.x) / Mathf.Max(1f, axes.magnitude));
             if (grounded)
             {
                 float along = Vector3.Dot(velocity, wish);

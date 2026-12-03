@@ -253,7 +253,7 @@ public static partial class HarborStage
                     Vector3 p = (toRoot.MultiplyPoint3x4(verts[tris[i]])
                                + toRoot.MultiplyPoint3x4(verts[tris[i + 1]])
                                + toRoot.MultiplyPoint3x4(verts[tris[i + 2]])) / 3f;
-                    bool inCoveredSleeve = p.y > 1.15f && Mathf.Abs(p.x) > 0.145f && Mathf.Abs(p.x) < 0.455f;
+                    bool inCoveredSleeve = p.y > 1.15f && Mathf.Abs(p.x) > 0.145f && Mathf.Abs(p.x) < 0.375f;
                     bool inCoveredTorso = p.y > 0.855f && p.y < 1.33f && Mathf.Abs(p.x) < 0.168f
                         && !(p.z > 0.025f && p.y > 1.24f && Mathf.Abs(p.x) < 0.055f);
                     bool inBoot = p.y < 0.42f;
@@ -476,10 +476,15 @@ public static partial class HarborStage
                     slots[i] = MakeHeroMat("Vesper_Mat_Bodysuit", 2, fabricTex, fabricNrm,
                         new Color(0.08f, 0.10f, 0.17f), new Color(0.24f, 0.28f, 0.38f), 0.38f, 0.05f, 0.28f, rimSilver, 0f, 0.1f, 0f);
                 }
+                else if (n.Contains("Mat_FieldCanvas"))
+                {
+                    slots[i] = MakeHeroMat("Vesper_FieldCanvas", 2, fabricTex, fabricNrm,
+                        new Color(.78f,.73f,.61f), new Color(.55f,.58f,.64f), .24f, .02f, .10f, rimSilver, 0f);
+                }
                 else if (n.Contains("Mat_CoatOuter"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_CoatOuter", 2, fabricTex, fabricNrm,
-                        new Color(0.11f, 0.14f, 0.24f), new Color(0.26f, 0.30f, 0.40f), 0.42f, 0.08f, 0.30f, rimSilver, 0f, 0.1f, 0f);
+                        new Color(0.27f, 0.36f, 0.42f), new Color(0.26f, 0.30f, 0.40f), 0.27f, 0.02f, 0.15f, rimSilver, 0f, 0.1f, 0f);
                 }
                 else if (n.Contains("Mat_CoatTrim"))
                 {
@@ -598,8 +603,8 @@ public static partial class HarborStage
 
         var right = NewGroup("Trigger wrist", rifle, new Vector3(.031f, -.100f, -.079f));
         right.localRotation = Quaternion.Euler(-27f, -8f, 11f);
-        var left = NewGroup("Support wrist", rifle, new Vector3(-.054f, -.087f, .161f));
-        left.localRotation = Quaternion.Euler(-23f, 27f, 28f);
+        var left = NewGroup("Support wrist", rifle, new Vector3(-.0219f, -.0784f, .1759f));
+        left.localRotation = Quaternion.Euler(-14.6f, -11f, 1.1f);
 
         return (rifle, muzzle, right, left, mag, lamp, flash, casings);
     }

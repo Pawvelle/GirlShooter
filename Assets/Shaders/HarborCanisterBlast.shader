@@ -105,7 +105,11 @@ Shader "GirlShooter/Canister Blast"
                 }
                 else
                 {
-                    float2 flow = q * 2.5 + float2(age*.57, -age*.89);
+                    // Roll the hot core through the rim as it expands, then cool into pockets of soot.
+                    float twist = (.82 - radius) * (.34 + age * 1.40);
+                    float s, c;
+                    sincos(twist, s, c);
+                    float2 flow = float2(c*q.x - s*q.y, s*q.x + c*q.y) * 2.5 + float2(age*.57, -age*.89);
                     half lobes = Noise(flow)*.63 + Noise(flow*2.18+13.3)*.24 + Noise(flow*4.29-5.4)*.13;
                     half volume = .92 - radius + (lobes-.48)*.93;
                     half3 n = normalize(float3(q.x + (lobes-.5)*.45,q.y,sqrt(saturate(1.0-dot(q,q)))));
@@ -114,7 +118,9 @@ Shader "GirlShooter/Canister Blast"
                     {
                         half hot = (volume-.21)*1.30 + (lobes-.38)*1.52 - age*.77;
                         half3 orange = lerp(half3(.42,.035,.010),half3(3.0,.54,.044),smoothstep(.01,.33,hot));
+                        half seam = smoothstep(.41,.67,lobes) * smoothstep(.16,.54,age);
                         color = lerp(orange,half3(6.1,3.8,1.27),smoothstep(.39,.72,hot));
+                        color = lerp(color,half3(.20,.057,.031),seam*.83);
                         alpha = smoothstep(.02,.19,volume) * (1.0-smoothstep(.39,1.0,age));
                     }
                     else
@@ -123,6 +129,9 @@ Shader "GirlShooter/Canister Blast"
                         half3 shadow = lerp(half3(.025,.028,.034), half3(.25,.21,.16), dust);
                         half3 sun = lerp(half3(.34,.33,.30),half3(.57,.47,.34),dust);
                         color = lerp(shadow,sun,saturate(light*.74 + lobes*.34));
+                        half glow = (1.0 - dust) * (1.0 - smoothstep(.07,.32,age))
+                                  * smoothstep(.37,.68,lobes) * smoothstep(.10,.52,volume);
+                        color += half3(1.02,.27,.046) * glow;
                         half fade = smoothstep(0.0,.17,age) * (1.0-smoothstep(.35,1.0,age));
                         alpha = smoothstep(.04,.37,volume) * fade * lerp(.84,.54,dust);
                     }

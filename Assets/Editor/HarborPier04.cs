@@ -90,6 +90,13 @@ public static partial class HarborStage
             facadeGlass.SetFloat("_Coating", 1f);
             EditorUtility.SetDirty(facadeGlass);
             pierSurfaces.Add("Glass", facadeGlass);
+            var officeGlass = Material("Pier04/Occupied workshop window", "#516D78", .58f);
+            officeGlass.shader = facadeGlass.shader;
+            officeGlass.SetColor("_SkyTint", Hex("#A4CCDD"));
+            officeGlass.SetFloat("_Coating", 1f);
+            officeGlass.EnableKeyword("_PIER_INTERIOR");
+            EditorUtility.SetDirty(officeGlass);
+            pierSurfaces.Add("Room", officeGlass);
             pierSurfaces.Add("Amber", Material("Pier04/Amber optic", "#E39A3F", .53f));
             pierSurfaces.Add("Lamp", Material("Pier04/Frosted lamp lens", "#E1E7D9", .46f));
             alternateFreightPaint = Paint("freight ochre", "#CB8734", .30f);
@@ -188,7 +195,7 @@ public static partial class HarborStage
             sun.shadowStrength = .94f;
             sun.shadowBias = .035f;
             sun.shadowNormalBias = .14f;
-            sun.transform.rotation = Quaternion.Euler(38f, 327f, 0f);
+            sun.transform.rotation = Quaternion.Euler(42f, 306f, 0f);
             RenderSettings.sun = sun;
 
             var apron = NewGroup("Apron surroundings reflection", rig, new Vector3(2.65f, 1.48f, -20.4f))
@@ -218,8 +225,8 @@ public static partial class HarborStage
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = Hex("#AEC4E3");
-            RenderSettings.ambientEquatorColor = Hex("#7E93AA");
-            RenderSettings.ambientGroundColor = Hex("#80786D");
+            RenderSettings.ambientEquatorColor = Hex("#8599A6");
+            RenderSettings.ambientGroundColor = Hex("#98836A");
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.reflectionIntensity = .56f;
             RenderSettings.fog = true;

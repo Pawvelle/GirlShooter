@@ -207,7 +207,7 @@ Shader "GirlShooter/AnimeHero"
                 half3 sh = clamp(ShadeSH9(half4(worldN, 1.0)), half3(0.06, 0.06, 0.08), half3(0.35, 0.36, 0.40));
                 half keyLuma = dot(_LightColor0.rgb, half3(0.2126, 0.7152, 0.0722));
                 half3 lightCol = clamp(lerp(keyLuma.xxx, _LightColor0.rgb, 0.42), 0.22, 1.0);
-                half3 litColor = cel * (lightCol * (0.50 + 0.46 * finalLit) + sh * 0.36);
+                half3 litColor = baseCol * sh * .79 + cel * lightCol * (.22 + .80 * finalLit);
 
                 // Specular: Hair Angel-Ring vs Cloth/Leather/Metal Fresnel+GGX-style lobe
                 if (_Mode > 0.5 && _Mode < 1.5)
@@ -227,7 +227,7 @@ Shader "GirlShooter/AnimeHero"
                     half specPow = exp2(9.5 * _Smoothness + 1.5);
                     half fresSpec = lerp(0.04, 1.0, pow(1.0 - ndv, 5.0));
                     half spec = pow(ndh, specPow) * (_Smoothness * 0.58 + 0.09) * lerp(0.45, 1.0, fresSpec);
-                    half sheen = pow(1.0 - ndv, 3.2) * (1.0 - _Metallic) * 0.14;
+                    half sheen = pow(1.0 - ndv, 3.2) * (1.0 - _Metallic) * 0.045;
                     half3 specTint = lerp(_SpecularColor.rgb * 0.40, baseCol, _Metallic);
                     litColor = lerp(litColor, litColor * 0.34, _Metallic * 0.62)
                         + spec * specTint * lightCol * (0.30 + 0.70 * shadowVis)
@@ -236,7 +236,7 @@ Shader "GirlShooter/AnimeHero"
 
                 // Stylized anime Fresnel rim light
                 half fres = pow(1.0 - saturate(dot(worldN, V)), _RimPower);
-                half rimMask = lerp(0.45, 0.85, 1.0 - finalLit * 0.5);
+                half rimMask = .16 + .52 * saturate(ndl + .18) * atten;
                 litColor += fres * _RimStrength * rimMask * _RimColor.rgb;
 
                 // Emissive tech lines + combat hit flash

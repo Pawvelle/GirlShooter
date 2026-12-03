@@ -133,6 +133,7 @@ public static class HarborArtBenchmark
         string output = SessionState.GetString(OutputKey, "");
         CaptureWall(output);
         var fighter = (HarborFighter)GameField("player").GetValue(game);
+        InspectForegrip(output, fighter);
         Vector3 actor = fighter.transform.position;
         Capture(output, "17-vesper-and-carbine", actor + new Vector3(1.45f, 1.40f, 1.88f),
             actor + new Vector3(.02f, 1.22f, .06f), 31f);
@@ -168,6 +169,41 @@ public static class HarborArtBenchmark
             new Vector3(12.3f, 2.22f, 46.1f), 69f);
         Capture(output, "16-ferry-berth", new Vector3(20.1f, 4.18f, 53.4f),
             new Vector3(25.3f, .65f, 47.3f), 63f);
+    }
+
+    static void InspectForegrip(string output, HarborFighter fighter)
+    {
+        Transform rifle = fighter.transform.Find("HBR-30X Nocturne");
+        Vector3 center = rifle.TransformPoint(new Vector3(0, -.056f, .245f));
+        Capture(output, "20-support-palm", center + rifle.TransformVector(new Vector3(-.55f, -.12f, .31f)), center, 28f);
+        Capture(output, "21-support-fingertips", center + rifle.TransformVector(new Vector3(.48f, -.16f, .25f)), center, 28f);
+        Animator rig = fighter.GetComponentInChildren<Animator>();
+        var wrist = rig.GetBoneTransform(HumanBodyBones.LeftHand);
+        var points = new List<string>();
+        foreach (var skin in fighter.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            var weights = skin.sharedMesh.boneWeights;
+            var bones = skin.bones;
+            if (!bones.Contains(wrist)) continue;
+            var vertices = skin.sharedMesh.vertices;
+            var bindPoses = skin.sharedMesh.bindposes;
+            var toRifle = bones.Select((bone, index) => rifle.worldToLocalMatrix *
+                bone.localToWorldMatrix * bindPoses[index]).ToArray();
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var joint = bones[weights[i].boneIndex0];
+                if (!joint.IsChildOf(wrist)) continue;
+                var weight = weights[i];
+                Vector3 vertex = vertices[i];
+                Vector3 v = toRifle[weight.boneIndex0].MultiplyPoint3x4(vertex) * weight.weight0 +
+                    toRifle[weight.boneIndex1].MultiplyPoint3x4(vertex) * weight.weight1 +
+                    toRifle[weight.boneIndex2].MultiplyPoint3x4(vertex) * weight.weight2 +
+                    toRifle[weight.boneIndex3].MultiplyPoint3x4(vertex) * weight.weight3;
+                points.Add(FormattableString.Invariant($"{joint.name},{v.x:F5},{v.y:F5},{v.z:F5}"));
+            }
+
+        }
+        File.WriteAllLines(Path.Combine(output, "support-skin.csv"), points);
     }
 
     static void CaptureWall(string output)
@@ -278,8 +314,18 @@ public static class HarborArtBenchmark
         largestGripError = Mathf.Max(largestGripError, Mathf.Max(triggerError, supportError));
         motionTrace.Add(FormattableString.Invariant(
             $"{frame},{input:F0},{root.x:F4},{leftShoe.position.x:F4},{leftShoe.position.y:F4},{rightShoe.position.x:F4},{rightShoe.position.y:F4},{triggerError:F4},{supportError:F4}"));
+        if (Environment.GetEnvironmentVariable("HARBOR_CAPTURE_MOTION") == "1")
+        {
+            var path = Path.Combine(Output, "motion");
+            Directory.CreateDirectory(path);
+            Capture(path, frame.ToString("000"), new Vector3(motionStartX + .2f, 1.44f, root.z + 3.5f),
+                new Vector3(motionStartX + .36f, .91f, root.z), 36f, 960, 540);
+        }
         if (frame is 17 or 39)
         {
+            var path = Path.Combine(Output, frame == 17 ? "moving-right" : "moving-left");
+            Directory.CreateDirectory(path);
+            InspectForegrip(path, player);
             Capture(Output, frame == 17 ? "18-strafe-right" : "19-strafe-left",
                 root + new Vector3(2.12f, 1.64f, -2.93f), root + Vector3.up * .90f, 44f);
         }

@@ -40,16 +40,16 @@ Material:
     - _Cutoff: 0.1
     - _EmissionStrength: 0
     - _HitFlash: 0
-    - _Metallic: 0.08
+    - _Metallic: 0.02
     - _Mode: 2
     - _OutlineWidth: 0
     - _RimPower: 4.4
-    - _RimStrength: 0.234
+    - _RimStrength: 0.117
     - _ShadeSoftness: 0.09
     - _ShadeThreshold: 0.05
-    - _Smoothness: 0.42
+    - _Smoothness: 0.27
     m_Colors:
-    - _Color: {r: 0.11, g: 0.14, b: 0.24, a: 1}
+    - _Color: {r: 0.27, g: 0.36, b: 0.42, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
     - _MidColor: {r: 0.6892, g: 0.706, b: 0.74799997, a: 1}
     - _OutlineColor: {r: 0.08, g: 0.06, b: 0.14, a: 1}

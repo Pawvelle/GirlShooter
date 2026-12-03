@@ -16,7 +16,7 @@ SWATCHES = {
     "Chalk": "DCD2B5", "Ceramic": "E7DDCC", "Brick": "AC7865",
     "Blue": "35728A", "Jade": "368075", "Gold": "D9A33B", "Red": "B95136",
     "Deep": "253D4B", "Zinc": "929F9F", "Glass": "567786", "Rubber": "34383C",
-    "Cast": "AEA696", "Amber": "E38335", "Lamp": "E8E3D0",
+    "Cast": "AEA696", "Amber": "E38335", "Lamp": "E8E3D0", "Room": "576D74",
     "Sign": "F1E2BC", "Poster": "E2DABD", "Fleet": "F1E2BC",
     "Freight": "F1E2BC", "Shop": "F1E2BC", "Caution": "E2C367", "Soda": "E4E5CA", "Intake": "DDD0A7", "VehicleGlass": "567786", "Market": "F1E2BC", "North": "F1E2BC",
 }
@@ -406,12 +406,20 @@ def wall(name, xs, zs, windows, map_pos, slot, facing=1):
             quad([(a,low,.2),(b,low,.2),(b,high,.2),(a,high,.2)],"Deep")
             margin=.094
             quad([(a+margin,low+margin,.186),(b-margin,low+margin,.186),
-                  (b-margin,high-margin,.186),(a+margin,high-margin,.186)],"Glass")
+                  (b-margin,high-margin,.186),(a+margin,high-margin,.186)],"Room")
             mid=(a+b)/2
             quad([(mid-.026,low,.171),(mid+.026,low,.171),(mid+.026,high,.171),(mid-.026,high,.171)],"Zinc")
             rail=low+(high-low)*.72
             quad([(a,rail-.027,.17),(b,rail-.027,.17),(b,rail+.027,.17),(a,rail+.027,.17)],"Zinc")
-    return mesh(name,verts,faces,slots)
+    obj = mesh(name,verts,faces,slots)
+    # A window spans exactly one interior, independent of the masonry's tiling scale.
+    corners = ((0,0),(1,0),(1,1),(0,1))
+    uvs = obj.data.uv_layers.active.data
+    for face, surface in zip(obj.data.polygons, slots):
+        if surface == "Room":
+            for loop in face.loop_indices:
+                uvs[loop].uv = corners[obj.data.loops[loop].vertex_index % 4]
+    return obj
 
 
 def office():

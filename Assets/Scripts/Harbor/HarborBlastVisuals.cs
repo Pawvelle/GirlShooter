@@ -45,8 +45,11 @@ public sealed class HarborBlastVisuals : MonoBehaviour
         // Fine stretched flecks follow the blast; the fire, smoke and pavement wake each read at a different scale.
         Layer(surface, "Hot gas lobes", 0, 12, .24f, .54f, .82f, 1.7f, 2.6f, 6.1f,
             .33f, -.11f, 2.42f, 1f, ParticleSystemRenderMode.Billboard);
-        Layer(surface, "Rolling smoke", 1, 16, 1.45f, 2.68f, .76f, 1.58f, 1.42f, 3.35f,
-            .46f, -.19f, 3.65f, .90f, ParticleSystemRenderMode.Billboard);
+        var afterburn = Layer(surface, "Rising secondary flame", 0, 5, .36f, .59f, .67f, .98f,
+            1.3f, 2.9f, .24f, -.50f, 2.54f, .96f, ParticleSystemRenderMode.Billboard, .13f);
+        afterburn.transform.localPosition = new Vector3(.22f, .30f, .08f);
+        Layer(surface, "Rolling smoke", 1, 12, 1.45f, 2.48f, .69f, 1.38f, 1.42f, 3.15f,
+            .46f, -.31f, 3.18f, .91f, ParticleSystemRenderMode.Billboard, .095f);
         Layer(surface, "Pavement dust", 2, 10, .52f, 1.1f, .73f, 1.30f, 3.1f, 6.5f,
             .52f, .03f, 2.90f, .46f, ParticleSystemRenderMode.Billboard);
         Layer(surface, "Incandescent fragments", 3, 36, .25f, 1.02f, .055f, .135f, 5.8f, 14.3f,
@@ -59,7 +62,7 @@ public sealed class HarborBlastVisuals : MonoBehaviour
 
     ParticleSystem Layer(Material surface, string name, float style, int count, float minLife, float maxLife,
         float minSize, float maxSize, float minSpeed, float maxSpeed, float spread, float gravity,
-        float finalScale, float opacity, ParticleSystemRenderMode mode)
+        float finalScale, float opacity, ParticleSystemRenderMode mode, float delay = 0f)
     {
         var child = new GameObject(name);
         child.transform.SetParent(transform, false);
@@ -69,7 +72,7 @@ public sealed class HarborBlastVisuals : MonoBehaviour
         var system = child.AddComponent<ParticleSystem>();
         system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         system.useAutoRandomSeed = false;
-        system.randomSeed = (uint)(143 + style * 17);
+        system.randomSeed = (uint)(143 + style * 17 + delay * 1000);
         var main = system.main;
         main.playOnAwake = false;
         main.loop = false;
@@ -85,12 +88,12 @@ public sealed class HarborBlastVisuals : MonoBehaviour
 
         var emission = system.emission;
         emission.rateOverTime = 0;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(style == 1 ? .075f : 0f, (short)count) });
+        emission.SetBursts(new[] { new ParticleSystem.Burst(delay, (short)count) });
         var shape = system.shape;
         shape.enabled = spread > 0;
         shape.shapeType = ParticleSystemShapeType.Sphere;
         shape.radius = spread;
-        if (style == 1)
+        if (style == 1 || (style == 0 && delay > 0f))
         {
             shape.shapeType = ParticleSystemShapeType.Hemisphere;
             shape.rotation = new Vector3(-90f, 0f, 0f);

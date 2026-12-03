@@ -79,6 +79,7 @@ public sealed class HarborFighter : MonoBehaviour
     Vector3 prevLocalVel;
     Vector3 groundMotion;
     bool stabilizeFeet;
+    float sidePhase, sideStepBlend;
     FootPlant leftFoot, rightFoot;
 
     struct FootPlant
@@ -214,6 +215,7 @@ public sealed class HarborFighter : MonoBehaviour
         cachedWeaponAim = cachedWeaponRot = transform.rotation;
         prevLocalVel = groundMotion = Vector3.zero;
         leftFoot = rightFoot = default;
+        sidePhase = sideStepBlend = 0f;
         upperLayerWeight = 0.86f;
         deadFade = 1f;
         deadTime = 0f;
@@ -360,13 +362,18 @@ public sealed class HarborFighter : MonoBehaviour
         Vector3 localVelocity = transform.InverseTransformDirection(velocity);
         float normScale = sprint ? 6.6f : 5.4f;
         float fwdParam = localVelocity.z / normScale;
-        float sideParam = localVelocity.x / 4.95f;
+        float sideParam = localVelocity.x / 3.60f;
         groundMotion = velocity;
         stabilizeFeet = Agent == null && grounded && !low && !slidingNow &&
             Mathf.Abs(localVelocity.x) > 1.15f && Mathf.Abs(localVelocity.x) > Mathf.Abs(localVelocity.z) * .7f;
         if (sprint && !firing && localVelocity.z > 4.2f)
             fwdParam = Mathf.Lerp(1.0f, 1.45f, Mathf.InverseLerp(4.2f, 6.6f, localVelocity.z));
 
+        float sideDominance = Mathf.InverseLerp(.50f, .94f,
+            Mathf.Abs(localVelocity.x) / Mathf.Max(.01f, localVelocity.magnitude));
+        float desiredStep = stabilizeFeet ? sideDominance * Mathf.InverseLerp(.65f, 2.4f, localVelocity.magnitude) : 0f;
+        sideStepBlend = Mathf.MoveTowards(sideStepBlend, desiredStep, dt * 8f);
+        sidePhase = Mathf.Repeat(sidePhase + Vector3.Dot(velocity, transform.right) * dt / 1.10f, 1f);
         animator.SetFloat(ForwardHash, Mathf.Clamp(fwdParam, -1.2f, 1.45f), 0.065f, dt);
         animator.SetFloat(SideHash, Mathf.Clamp(sideParam, -1.1f, 1.1f), 0.052f, dt);
         animator.SetFloat(SpeedHash, localVelocity.magnitude, 0.10f, dt);
@@ -459,7 +466,7 @@ public sealed class HarborFighter : MonoBehaviour
         headPitch = Mathf.Lerp(headPitch, -elevation * 22f, 1f - Mathf.Exp(-16f * dt));
         float raise = Mathf.Max(0f, elevation);
         float lower = Mathf.Max(0f, -elevation);
-        Quaternion weaponRot = weaponAim * Quaternion.Euler(-kick * 3.1f, 0f, raise * 10f);
+        Quaternion weaponRot = weaponAim * Quaternion.Euler(-kick * 4.5f, 0f, raise * 10f);
 
         cachedWeaponAim = weaponAim;
         cachedWeaponRot = weaponRot;
@@ -484,7 +491,7 @@ public sealed class HarborFighter : MonoBehaviour
             Mathf.Lerp(.132f, shoulder.x, .47f) + cachedRaise * .025f - cachedLower * .018f,
             anchorY, anchorZ) + gaitOffset);
         Vector3 receiver = stock + cachedWeaponRot * (new Vector3(0f, .008f, .225f) * rifleScale);
-        rifle.SetPositionAndRotation(receiver - cachedWeaponAim * Vector3.forward * (kick * 0.018f), cachedWeaponRot);
+        rifle.SetPositionAndRotation(receiver - cachedWeaponAim * Vector3.forward * (kick * 0.033f), cachedWeaponRot);
     }
 
     void ApplyHitFlash(float amount)
@@ -573,7 +580,7 @@ public sealed class HarborFighter : MonoBehaviour
 
         // Counter-rotate upper torso & head when diagonally running left/right, plus crouch cover hunch, jump lean, breathing & landing compression
         float breathCycle = Mathf.Sin(Time.time * 1.85f) * 1.4f;
-        float yawTwist = 10f - readyStance * 3f - reloadGrip * 7f + runStance * 6f - slideStance * 4f - strideSide * 44f;
+        float yawTwist = 10f - readyStance * 3f - reloadGrip * 7f + runStance * 6f - slideStance * 4f - strideSide * 23f;
         float headYawCounter = -strideSide * 10f;
         float pitchBend = 2.0f + readyStance * 3.0f + runStance * 6.0f + Mathf.Max(0f, strideForward) * 2.5f
             + crouchStance * 12.5f + slideStance * 2.5f + airPitch + landDip * 85f + breathCycle - kick * 3.2f + accelPitch * 0.45f;
@@ -604,7 +611,6 @@ public sealed class HarborFighter : MonoBehaviour
 
         float tilt = Vector3.Dot(rifle.forward, transform.up);
         float raised = Mathf.Clamp01(tilt * 1.5f);
-        float supportClearance = Mathf.Clamp01(Mathf.Abs(tilt) * 1.5f);
 
         Vector3 outRight = transform.TransformDirection(new Vector3(0.66f + .55f * raised, -.98f + .18f * raised, -.24f));
         Vector3 outLeft = transform.TransformDirection(new Vector3(-.47f - .13f * raised, -.98f, -.20f));
@@ -614,9 +620,9 @@ public sealed class HarborFighter : MonoBehaviour
         Vector3 magazineGrip = rifle.TransformPoint(magazineMesh.localPosition + new Vector3(-0.045f, -0.01f, -0.048f));
         Vector3 detour = rifle.TransformVector(new Vector3(-0.052f, -0.085f, 0f)) *
             (4f * reloadGrip * (1f - reloadGrip));
-        Vector3 foregrip = leftGrip.position + rifle.TransformVector(Vector3.down * (0.010f * supportClearance));
+        Vector3 foregrip = leftGrip.position;
         Vector3 support = Vector3.Lerp(foregrip, magazineGrip, reloadGrip) + detour;
-        Quaternion supportingPalm = leftGrip.rotation * Quaternion.Euler(10f * supportClearance, 0f, 0f);
+        Quaternion supportingPalm = leftGrip.rotation;
         Quaternion palm = Quaternion.Slerp(supportingPalm, rifle.rotation * Quaternion.Euler(-4f, 10f, -14f), reloadGrip);
         leftArm.Place(support, palm, outLeft, 1f - 2.4f * reloadGrip * (1f - reloadGrip));
     }
@@ -639,10 +645,40 @@ public sealed class HarborFighter : MonoBehaviour
         rightArm?.CaptureClavicleRest();
         leftArm?.CaptureClavicleRest();
 
-        bool applying = stabilizeFeet && !IsDead && !animator.IsInTransition(0) &&
+        bool locomotion = !IsDead && !animator.IsInTransition(0) &&
             animator.GetCurrentAnimatorStateInfo(0).IsName("StandLocomotion");
-        StabilizeFoot(AvatarIKGoal.LeftFoot, ref leftFoot, applying);
-        StabilizeFoot(AvatarIKGoal.RightFoot, ref rightFoot, applying);
+        if (locomotion && sideStepBlend > .02f)
+        {
+            animator.bodyPosition -= Vector3.up * (.042f * sideStepBlend);
+            PlaceSideStep(AvatarIKGoal.LeftFoot, -1f, sidePhase);
+            PlaceSideStep(AvatarIKGoal.RightFoot, 1f, Mathf.Repeat(sidePhase + .5f, 1f));
+            leftFoot = rightFoot = default;
+            return;
+        }
+        StabilizeFoot(AvatarIKGoal.LeftFoot, ref leftFoot, locomotion && stabilizeFeet);
+        StabilizeFoot(AvatarIKGoal.RightFoot, ref rightFoot, locomotion && stabilizeFeet);
+    }
+
+    void PlaceSideStep(AvatarIKGoal goal, float side, float phase)
+    {
+        // In stance, foot travel cancels the measured root displacement.
+        const float stance = .43f, cycleDistance = 1.10f;
+        float swing = Mathf.Clamp01((phase - stance) / (1f - stance));
+        float offset = phase < stance ? .5f * stance - phase :
+            stance * (Mathf.SmoothStep(0f, 1f, swing) - .5f);
+        Vector3 root = transform.position;
+        Vector3 step = root + transform.right * (side * .17f + offset * cycleDistance)
+            + transform.forward * (-side * .12f);
+        float ground = root.y;
+        if (Physics.Raycast(step + Vector3.up * .38f, Vector3.down, out var hit,
+            .82f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            ground = hit.point.y;
+        step.y = ground + (side < 0f ? animator.leftFeetBottomHeight : animator.rightFeetBottomHeight)
+            + Mathf.Sin(Mathf.PI * swing) * .118f;
+        animator.SetIKPositionWeight(goal, sideStepBlend);
+        animator.SetIKPosition(goal, step);
+        animator.SetIKRotationWeight(goal, sideStepBlend * .87f);
+        animator.SetIKRotation(goal, transform.rotation * Quaternion.Euler(0f, side * 12f, 0f));
     }
 
     void StabilizeFoot(AvatarIKGoal goal, ref FootPlant foot, bool applying)
