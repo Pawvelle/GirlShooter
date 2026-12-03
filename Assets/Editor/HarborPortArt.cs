@@ -8,63 +8,11 @@ public static partial class HarborStage
         void SouthCheckpoint(Transform gate)
         {
             var portal = NewGroup("Pier 04 · customs frame", gate, new Vector3(0f, .02f, -15.2f));
-            var oxide = OxideEnamel();
-            var structural = Material("Port · painted steel", "#637276", .30f, .08f);
-            var ivory = Material("Port · warm enamel", "#BEAF8A", .26f);
-
             foreach (int side in new[] { -1, 1 })
-            {
-                float x = side * 5.85f;
                 SolidVolume(portal, side < 0 ? "Left arch pier collision" : "Right arch pier collision",
-                    new Vector3(x, 3f, 0f), new Vector3(.95f, 6f, 1.05f));
-                Box(portal, "Cast concrete pier", new Vector3(x, .73f, 0f),
-                    new Vector3(.92f, 1.46f, 1.04f), wall);
-                Box(portal, "Pressed channel upright", new Vector3(x, 3.44f, 0f),
-                    new Vector3(.57f, 4.38f, .70f), oxide);
-                Box(portal, "Upright flange", new Vector3(x, 3.49f, -.355f),
-                    new Vector3(.82f, 4.34f, .12f), structural);
-                Box(portal, "Inspection index plate", new Vector3(x, 2.65f, -.426f),
-                    new Vector3(.61f, 1.27f, .045f), ivory);
-                Label(portal, side < 0 ? "S\n04" : "04\nN", new Vector3(x, 2.65f, -.455f),
-                    0f, "#353E3B", .057f);
-                BoxBeam(portal, "Portal knee brace", new Vector3(x, 4.03f, .10f),
-                    new Vector3(side * 4.27f, 5.49f, .10f), .22f, oxide);
-
-                Box(portal, "Hooded inspection lamp", new Vector3(side * 3.81f, 5.21f, -.17f),
-                    new Vector3(.54f, .24f, .48f), structural);
-                Box(portal, "Inspection lens", new Vector3(side * 3.81f, 5.075f, -.17f),
-                    new Vector3(.40f, .045f, .30f), amber);
-                Box(portal, "Pier service panel", new Vector3(x, 1.63f, -.40f),
-                    new Vector3(.44f, .53f, .16f), side < 0 ? structural : oxide);
-
-                Vector3 origin = new Vector3(side * 3.81f, 5.055f, -.17f);
-                var pool = NightLight(portal, "Customs apron pool", origin, LightType.Spot,
-                    side < 0 ? "#FFE1BF" : "#F0EBE0", side < 0 ? 2.65f : 1.65f, 10f);
-                pool.transform.localRotation = Quaternion.LookRotation(
-                    new Vector3(side * 1.35f, 0f, -2.3f) - origin);
-                pool.spotAngle = 77f;
-                pool.innerSpotAngle = 41f;
-                if (side < 0)
-                {
-                    pool.shadows = LightShadows.Soft;
-                    pool.shadowStrength = .75f;
-                    pool.shadowResolution = LightShadowResolution.Medium;
-                    pool.shadowBias = .045f;
-                    pool.shadowNormalBias = .22f;
-                }
-            }
-
-            Box(portal, "Portal header", new Vector3(0f, 5.53f, 0f),
-                new Vector3(12.21f, .58f, .78f), oxide);
-            Box(portal, "Header bottom flange", new Vector3(0f, 5.245f, 0f),
-                new Vector3(12.36f, .12f, .90f), structural);
-            Box(portal, "Number-board hanger", new Vector3(0f, 5.13f, -.30f),
-                new Vector3(4.25f, .58f, .12f), structural);
-            NeonBillboard(portal, "Pier 04 arrival board", "Sign_NeonHarbor.png",
-                new Vector3(0f, 4.72f, -.43f), new Vector3(4.7f, 1.31f, .16f), Quaternion.identity);
+                    new Vector3(side * 5.85f, 3f, 0f), new Vector3(.95f, 6f, 1.05f));
+            PierModel(portal, "Pier Survey Gantry", Vector3.zero, Quaternion.identity);
         }
-
-        Material OxideEnamel() => Material("Port · oxide enamel", "#AC7257", .31f, .04f);
 
         void RoadRenderTiles()
         {
@@ -77,7 +25,7 @@ public static partial class HarborStage
                 foreach (var (x, width) in new[] { (-18f, 26f), (0f, 10f), (18f, 26f) })
                 {
                     var tile = Primitive(tiles, PrimitiveType.Quad, "Continuous asphalt tile",
-                        new Vector3(x, 0f, z), new Vector3(width, 8.25f, 1f), asphalt);
+                        new Vector3(x, 0f, z), new Vector3(width, 8.25f, 1f), row < 3 ? apronAsphalt : asphalt);
                     tile.localRotation = Quaternion.Euler(90f, 0f, 0f);
                     tile.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 }
@@ -87,9 +35,10 @@ public static partial class HarborStage
         void LoadingApron()
         {
             var group = NewGroup("South apron · pavement and utility marks", roads, Vector3.zero);
-            var patch = Material("Port · asphalt repair", "#555A57", .14f, texture: (Texture2D)asphalt.mainTexture);
+            var patch = Material("Pier04/South apron repair", "#93918A", .14f, texture: (Texture2D)apronAsphalt.mainTexture);
             patch.SetFloat("_WorldUVScale", .72f);
-            patch.SetFloat("_Variation", .29f);
+            patch.SetFloat("_Variation", .18f);
+            patch.SetFloat("_AlbedoStrength", .78f);
             var sawCut = Material("Port · expansion joint", "#444643", .12f);
             var cover = Material("Port · service plate", "#676D67", .28f, .27f);
             var stripe = Material("Port · pavement ochre", "#BA975D", .16f);
@@ -98,16 +47,26 @@ public static partial class HarborStage
             {
                 (-2.47f, -22.92f, 2.37f, 3.04f), (1.82f, -19.77f, 1.64f, 2.32f),
                 (-2.74f, -16.90f, 1.92f, 2.16f), (2.27f, -11.96f, 2.52f, 1.52f),
-                (1.20f, -4.24f, 2.62f, 2.00f), (-1.91f, 7.20f, 2.62f, 1.93f)
+                (1.20f, -9.24f, 2.38f, 1.14f)
             })
             {
-                FlatDressing(group, "Repaired asphalt inset", new Vector3(x, .002f, z),
-                    new Vector3(width, .004f, length), patch);
-                FlatDressing(group, "Saw-cut along repair", new Vector3(x - width * .5f, .004f, z),
+                RepairPolygon(group, x, z, width, length, patch);
+            }
+
+            var previousPatch = Material("Port · asphalt repair", "#555A57", .13f,
+                texture: (Texture2D)asphalt.mainTexture);
+            previousPatch.SetFloat("_WorldUVScale", .72f);
+            previousPatch.SetFloat("_Variation", .29f);
+            foreach (var (x, z) in new[] { (1.20f, -4.24f), (-1.91f, 7.20f) })
+            {
+                float length = z < 0f ? 2.00f : 1.93f;
+                FlatDressing(group, "Existing repaired asphalt inset", new Vector3(x, .002f, z),
+                    new Vector3(2.62f, .004f, length), previousPatch);
+                FlatDressing(group, "Existing asphalt saw cut", new Vector3(x - 1.31f, .004f, z),
                     new Vector3(.035f, .005f, length + .024f), sawCut);
             }
 
-            foreach (float z in new[] { -17.40f, -12.11f, 6.65f })
+            foreach (float z in new[] { -17.40f, -12.11f, -8.25f, 6.65f })
             {
                 FlatDressing(group, "Flush utility channel", new Vector3(0f, .004f, z),
                     new Vector3(8.88f, .008f, .21f), sawCut);
@@ -125,6 +84,41 @@ public static partial class HarborStage
             var lettering = Label(group, "04  /  CARGO", new Vector3(2.86f, .015f, -16.46f),
                 0f, "#A89360", .078f);
             lettering.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        }
+
+        static void RepairPolygon(Transform parent, float x, float z, float width, float length, Material material)
+        {
+            var ground = NewGroup("Saw cut asphalt infill", parent, new Vector3(x, .003f, z));
+            Vector3[] outline = {
+                new Vector3(-.50f * width, 0, -.43f * length), new Vector3(-.47f * width, 0, .33f * length),
+                new Vector3(-.31f * width, 0, .49f * length), new Vector3(.40f * width, 0, .49f * length),
+                new Vector3(.50f * width, 0, .34f * length), new Vector3(.46f * width, 0, -.39f * length),
+                new Vector3(.27f * width, 0, -.52f * length)
+            };
+            var triangles = new int[(outline.Length - 2) * 3];
+            for (int i = 0; i < outline.Length - 2; i++)
+            {
+                triangles[i * 3 + 1] = i + 1;
+                triangles[i * 3 + 2] = i + 2;
+            }
+            var mesh = new Mesh { name = "Saw cut asphalt infill", vertices = outline, triangles = triangles };
+            mesh.RecalculateNormals();
+            string assetPath = Pier + System.FormattableString.Invariant($"Asphalt patch {x:+0.00;-0.00}_{z:+0.00;-0.00}.asset");
+            var saved = UnityEditor.AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (saved == null)
+            {
+                UnityEditor.AssetDatabase.CreateAsset(mesh, assetPath);
+                saved = mesh;
+            }
+            else
+            {
+                UnityEditor.EditorUtility.CopySerialized(mesh, saved);
+                Object.DestroyImmediate(mesh);
+            }
+            ground.gameObject.AddComponent<MeshFilter>().sharedMesh = saved;
+            var renderer = ground.gameObject.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         static Transform FlatDressing(Transform parent, string name, Vector3 at, Vector3 size, Material surface)

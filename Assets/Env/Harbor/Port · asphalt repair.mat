@@ -39,7 +39,8 @@ Material:
     m_Floats:
     - _AlbedoStrength: 0.68
     - _BumpScale: 0.35
-    - _Glossiness: 0.14
+    - _Glossiness: 0.13
+    - _MeshOcclusion: 0
     - _Metallic: 0
     - _OcclusionStrength: 0.55
     - _UseMask: 0

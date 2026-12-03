@@ -4,12 +4,17 @@ using UnityEngine;
 public sealed class HarborGrade : MonoBehaviour
 {
     [SerializeField] Shader shader;
+    [SerializeField] bool daylight;
 
     Material material;
     float dashPulse;
     float deathWeight;
 
-    public void Configure(Shader effect) => shader = effect;
+    public void Configure(Shader effect, bool daylight = false)
+    {
+        shader = effect;
+        this.daylight = daylight;
+    }
     public void PulseDash(float strength = 1f) => dashPulse = Mathf.Max(dashPulse, Mathf.Clamp01(strength));
     public void SetDeathEffect(float weight) => deathWeight = Mathf.Clamp01(weight);
 
@@ -45,6 +50,7 @@ public sealed class HarborGrade : MonoBehaviour
             material.SetTexture("_HarborGlow", glow);
             material.SetFloat("_DashPulse", dashPulse);
             material.SetFloat("_DeathWeight", deathWeight);
+            material.SetFloat("_Daylight", daylight ? 1f : 0f);
             Graphics.Blit(source, destination, material, 2);
         }
         finally

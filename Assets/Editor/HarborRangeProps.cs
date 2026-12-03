@@ -234,8 +234,11 @@ public static partial class HarborStage
         void Container(Transform root, Vector3 at, Material enamel, Material frame, Material rubber, string label)
         {
             var unit = NewGroup("Ribbed freight container " + label, root, at);
-            PlaceGlbProp(unit, "3D ISO Container " + label, "CargoContainer_3D.glb",
-                Vector3.zero, Quaternion.identity, new Vector3(0.94f, 1.0f, 0.88f), warmAccent: label.Contains("CUSTOMS"));
+            if (at.z < -6f)
+                PierModel(unit, "Pier Freight Container", Vector3.zero, Quaternion.identity, at.x < 0f);
+            else
+                PlaceGlbProp(unit, "3D ISO Container " + label, "CargoContainer_3D.glb",
+                    Vector3.zero, Quaternion.identity, new Vector3(0.94f, 1.0f, 0.88f), warmAccent: label.Contains("CUSTOMS"));
             SolidVolume(unit, "Container collision", new Vector3(0f, 1.28f, 0f), new Vector3(2.42f, 2.56f, 5.28f));
         }
     }

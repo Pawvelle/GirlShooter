@@ -182,6 +182,12 @@ public static partial class HarborStage
             RainPipe(root, width * .5f - .65f, height);
             if (lettering == "TIDE MARKET" || lettering == "MOONLIT CUSTOMS")
                 ArcadeServiceEnd(root, width, left);
+            if (lettering == "LANTERN HOUSE")
+            {
+                foreach (var old in root.GetComponentsInChildren<MeshRenderer>())
+                    old.enabled = false;
+                PierModel(root, "Lantern House", Vector3.zero, Quaternion.identity);
+            }
         }
 
         void ArcadeServiceEnd(Transform root, float width, bool market)

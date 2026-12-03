@@ -16,6 +16,7 @@ Shader "GirlShooter/Harbor Surface"
         _Metallic ("Exposed metal", Range(0, 1)) = 0
         _Variation ("Surface variation", Range(0, 1)) = 0.20
         _Weathering ("Ground-level weathering", Range(0, 0.3)) = 0
+        _MeshOcclusion ("Vertex baked contact influence", Range(0, 1)) = 0
     }
 
     SubShader
@@ -25,20 +26,28 @@ Shader "GirlShooter/Harbor Surface"
 
         CGPROGRAM
         #pragma target 3.0
-        #pragma surface Surf Standard fullforwardshadows addshadow
+        #pragma surface Surf Standard fullforwardshadows addshadow vertex:Vertex
         #pragma shader_feature_local _HARBOR_NORMAL
         #pragma shader_feature_local _HARBOR_MASK
         #include "UnityStandardUtils.cginc"
 
         sampler2D _MainTex, _BumpMap, _SurfaceMap;
         half4 _Color;
-        half _AlbedoStrength, _WorldUVScale, _BumpScale, _OcclusionStrength, _Glossiness, _Metallic, _Variation, _Weathering;
+        half _AlbedoStrength, _WorldUVScale, _BumpScale, _OcclusionStrength, _Glossiness, _Metallic, _Variation, _Weathering, _MeshOcclusion;
 
         struct Input
         {
             float2 uv_MainTex;
             float3 worldPos;
+            half ambient;
         };
+
+        void Vertex(inout appdata_full vertex, out Input output)
+        {
+            UNITY_INITIALIZE_OUTPUT(Input, output);
+            // A missing vertex stream should leave unrelated materials unchanged.
+            output.ambient = vertex.color.r > .05 ? vertex.color.r : 1.0;
+        }
 
         void Surf(Input IN, inout SurfaceOutputStandard o)
         {
@@ -60,6 +69,9 @@ Shader "GirlShooter/Harbor Surface"
             o.Occlusion = lerp(1.0, mask.g, _OcclusionStrength);
             o.Smoothness = saturate(o.Smoothness + (mask.a - 0.5) * 0.30);
             #endif
+            half ambient = lerp(1.0, IN.ambient, _MeshOcclusion);
+            o.Occlusion *= ambient;
+            o.Albedo *= lerp(1.0, ambient, .19);
             o.Alpha = 1.0;
         }
         ENDCG

@@ -13,7 +13,7 @@ public static partial class HarborStage
         public Material Tracer { get; private set; }
 
         readonly System.Random random = new System.Random(2083);
-        Material asphalt, sidewalk, wall, dark, metal, glass, lit, amber, white;
+        Material asphalt, sidewalk, apronAsphalt, apronPaving, wall, dark, metal, glass, lit, amber, white;
         Material water, waterGlint, skyline, wood, red, teal, sign, neonCoral, neonBlue;
         Material holoBannerMat, vendingHeaderMat, containerPlateMat, darkTextured, barrierConc;
         Material canCyanMat, canCoralMat, canGoldMat, truckBodyMat, containerBodyMat, tireMat, sandbagMat;
@@ -106,6 +106,15 @@ public static partial class HarborStage
             sidewalk = TexturedStreet("Street · paving", "concrete_pavement_02", "#A09B90", new Vector2(12.8f, 8.1f), .23f);
             sidewalk.SetFloat("_Glossiness", .22f);
 
+            apronAsphalt = TexturedStreet("Pier04/South apron asphalt", "asphalt_02", "#979994", Vector2.one, .38f);
+            apronAsphalt.SetFloat("_Glossiness", .14f);
+            apronAsphalt.SetFloat("_WorldUVScale", .72f);
+            apronAsphalt.SetFloat("_Variation", .25f);
+            apronAsphalt.SetFloat("_AlbedoStrength", .78f);
+            apronPaving = TexturedStreet("Pier04/South apron paving", "concrete_pavement_02",
+                "#C1B9A4", new Vector2(12.8f, 8.1f), .35f);
+            apronPaving.SetFloat("_Glossiness", .22f);
+
             wall = Material("Facade · concrete", "#A49D8C", .19f, 0f, concrete, 2f);
             wall.SetFloat("_Weathering", .10f);
             dark = Material("Steel · graphite", "#43494A", .25f, .42f, null, 1f);
@@ -155,17 +164,19 @@ public static partial class HarborStage
             props = NewGroup("Street furniture", Root, Vector3.zero);
             backdrop = NewGroup("Harbor and skyline", Root, Vector3.zero);
 
+            PierMaterials();
             Streets();
             Buildings();
+            SouthWallPrint();
             StreetFurniture();
             MarketPassage();
             FreightShed();
             RangeProps();
-            NightCrossing();
+            CustomsCrossing();
             LoadingApron();
             RainDetails();
             Waterfront();
-            Lighting();
+            DayLighting();
 
             foreach (var renderer in Root.GetComponentsInChildren<MeshRenderer>())
             {
@@ -209,7 +220,7 @@ public static partial class HarborStage
                 {
                     float length = z == 0 ? 14f : 15f;
                     Box(roads, "Paving block", new Vector3(side * 16.75f, 0.055f, z),
-                        new Vector3(23.5f, 0.11f, length), sidewalk, true);
+                        new Vector3(23.5f, 0.11f, length), z < 0f ? apronPaving : sidewalk, true);
                     Box(roads, "Curb cap", new Vector3(side * 5.02f, 0.05f, z),
                         new Vector3(0.24f, 0.12f, length), wall);
                 }
@@ -269,8 +280,6 @@ public static partial class HarborStage
                 new Vector3(-5.78f, 4.35f, 0.4f), new Vector3(4.1f, 2.05f, 0.14f), Quaternion.Euler(0f, -90f, 0f));
             NeonBillboard(blocks, "Billboard · Mecha Bay", "Sign_Mecha.png",
                 new Vector3(5.82f, 4.35f, 1.0f), new Vector3(4.1f, 2.05f, 0.14f), Quaternion.Euler(0f, 90f, 0f));
-            NeonBillboard(blocks, "Billboard · Tactical Armory", "Sign_Supply.png",
-                new Vector3(-5.80f, 5.45f, -22.2f), new Vector3(3.6f, 1.80f, 0.14f), Quaternion.Euler(0f, -90f, 0f));
             NeonBillboard(blocks, "Blade · Dockside Lounge", "Sign_Arcade.png",
                 new Vector3(-5.32f, 5.2f, -5.6f), new Vector3(1.15f, 2.30f, 0.12f), Quaternion.Euler(0f, -90f, 0f));
             NeonBillboard(blocks, "Blade · Night Roasters", "Sign_Cafe.png",
@@ -463,7 +472,7 @@ public static partial class HarborStage
             return light;
         }
 
-        void NightCrossing()
+        void CustomsCrossing()
         {
             var gate = NewGroup("South customs checkpoint", props, Vector3.zero);
             SouthCheckpoint(gate);
@@ -548,10 +557,15 @@ public static partial class HarborStage
             for (int i = 0; i < vendingPos.Length; i++)
             {
                 bool leftSide = vendingPos[i].x < 0f;
-                var vm = PlaceGlbProp(props, "Anime Vending Machine " + (i + 1), "VendingMachine_Anime.glb",
-                    vendingPos[i], Quaternion.Euler(0f, leftSide ? 90f : -90f, 0f), Vector3.one, warmAccent: i % 2 == 1);
-                SolidVolume(vm.transform, "Vending collision", new Vector3(0f, 1.0f, 0f), new Vector3(1.1f, 2.0f, 0.72f));
-                NightLight(vm.transform, "Vending practical spill", new Vector3(0f, 1.15f, -0.75f),
+                var station = NewGroup("Vending station " + (i + 1), props, vendingPos[i]);
+                station.localRotation = Quaternion.Euler(0f, leftSide ? 90f : -90f, 0f);
+                if (i < 2)
+                    PierModel(station, "Day Shift Vending", Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
+                else
+                    PlaceGlbProp(station, "Anime Vending Machine", "VendingMachine_Anime.glb",
+                        Vector3.zero, Quaternion.identity, Vector3.one, warmAccent: i % 2 == 1);
+                SolidVolume(station, "Vending collision", new Vector3(0f, 1.0f, 0f), new Vector3(1.1f, 2.0f, 0.72f));
+                NightLight(station, "Vending practical spill", new Vector3(0f, 1.15f, -0.75f),
                     LightType.Point, i % 2 == 0 ? "#C8DEF0" : "#FFE4C0", 0.85f, 4.5f);
             }
 
@@ -673,8 +687,7 @@ public static partial class HarborStage
         void ServiceVan(float x, float z)
         {
             var van = NewGroup("Harbor patrol truck", props, new Vector3(x, 0.01f, z));
-            PlaceGlbProp(van, "3D Patrol Truck", "PatrolTruck_3D.glb",
-                Vector3.zero, Quaternion.Euler(0f, 180f, 0f), new Vector3(0.98f, 1.0f, 0.96f));
+            PierModel(van, "Tern Patrol Van", Vector3.zero, Quaternion.identity);
             SolidVolume(van, "Coachwork collision", new Vector3(0f, 1.05f, 0f), new Vector3(1.92f, 2.1f, 4.35f));
             Cover.Add(new Vector3(x, 0.06f, z + 2.62f));
             Cover.Add(new Vector3(x, 0.06f, z - 2.62f));
@@ -689,9 +702,11 @@ public static partial class HarborStage
             if (large) TransitCase(root, width, 1.38f, depth);
             else
             {
-                var barrier = PlaceGlbProp(root, "Beveled Tactical Barrier", "TacticalBarrier_Beveled.glb",
-                    Vector3.zero, Quaternion.identity, Vector3.one);
-                SolidVolume(barrier.transform, "Barrier collision", new Vector3(0f, 0.49f, 0f), new Vector3(2.0f, 0.98f, 0.62f));
+                var barrier = z == -16.1f
+                    ? PierModel(root, "Precast Inspection Barrier", Vector3.zero, Quaternion.identity)
+                    : PlaceGlbProp(root, "Beveled Tactical Barrier", "TacticalBarrier_Beveled.glb",
+                        Vector3.zero, Quaternion.identity, Vector3.one).transform;
+                SolidVolume(barrier, "Barrier collision", new Vector3(0f, 0.49f, 0f), new Vector3(2.0f, 0.98f, 0.62f));
             }
             Cover.Add(new Vector3(x, 0.1f, z - depth * 0.5f - 0.64f));
             Cover.Add(new Vector3(x, 0.1f, z + depth * 0.5f + 0.64f));
@@ -718,9 +733,11 @@ public static partial class HarborStage
             var puddleRandom = new System.Random(4021);
             foreach (var patch in puddles)
             {
+                float angle = (float)puddleRandom.NextDouble() * 8f - 4f;
+                if (patch.Z < -6f) continue;
                 var puddle = Primitive(roads, PrimitiveType.Quad, "Curbside pooled water", new Vector3(patch.X, .019f, patch.Z),
                     new Vector3(patch.W, patch.L, 1f), material);
-                puddle.localRotation = Quaternion.Euler(90f, 0f, (float)puddleRandom.NextDouble() * 8f - 4f);
+                puddle.localRotation = Quaternion.Euler(90f, 0f, angle);
                 puddle.gameObject.layer = 4;
                 puddle.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
@@ -730,6 +747,11 @@ public static partial class HarborStage
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var drain = NewGroup("Storm drain", roads, new Vector3(side * 4.63f, 0.017f, z));
+                    if (z < -6f)
+                    {
+                        PierModel(drain, "Foundry Drain", Vector3.zero, Quaternion.identity);
+                        continue;
+                    }
                     Box(drain, "Drain housing", Vector3.zero, new Vector3(0.36f, 0.02f, 0.55f), dark);
                     for (int slot = -3; slot <= 3; slot++)
                         Box(drain, "Grating", new Vector3(0f, 0.013f, slot * 0.069f),
@@ -794,44 +816,5 @@ public static partial class HarborStage
             Box(root, "Crane beacon", new Vector3(0f, 11.49f, 0f), new Vector3(0.24f, 0.24f, 0.20f), neonCoral);
         }
 
-        void Lighting()
-        {
-            var lightRig = NewGroup("Harbor blue-hour lighting", Root, Vector3.zero);
-            var moon = NightLight(lightRig, "Moon · directional key", Vector3.zero,
-                LightType.Directional, "#F4F5F1", 1.02f, 0f);
-            moon.shadows = LightShadows.Soft;
-            moon.shadowStrength = .88f;
-            moon.shadowBias = .035f;
-            moon.shadowNormalBias = .20f;
-            moon.transform.rotation = Quaternion.Euler(28f, 220f, 0f);
-            RenderSettings.sun = moon;
-
-            string path = Art + "Midnight Anime Sky.mat";
-            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
-            var skyShader = Shader.Find("GirlShooter/HarborSky");
-            if (sky == null)
-            {
-                sky = new Material(skyShader);
-                AssetDatabase.CreateAsset(sky, path);
-            }
-            sky.shader = skyShader;
-            sky.SetColor("_Zenith", Hex("#1B263E"));
-            sky.SetColor("_Horizon", Hex("#566675"));
-            sky.SetColor("_HarborGlow", Hex("#9A725B"));
-            EditorUtility.SetDirty(sky);
-
-            RenderSettings.skybox = sky;
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("#7C8591");
-            RenderSettings.ambientEquatorColor = Hex("#65666D");
-            RenderSettings.ambientGroundColor = Hex("#333339");
-            RenderSettings.ambientIntensity = 1f;
-            RenderSettings.reflectionIntensity = .42f;
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Hex("#53606C");
-            RenderSettings.fogStartDistance = 53f;
-            RenderSettings.fogEndDistance = 205f;
-        }
     }
 }

@@ -87,6 +87,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
             float4 _MainTex_TexelSize;
             float _DashPulse;
             float _DeathWeight;
+            float _Daylight;
 
             half3 HarborTone(half3 color)
             {
@@ -96,6 +97,14 @@ Shader "Hidden/GirlShooter/HarborGrade"
                 half shoulder = 1.0 + 0.40 * luminance + 0.24 * peak;
                 half saturation = lerp(0.97, 0.84, smoothstep(0.65, 2.25, peak));
                 return saturate(lerp(luminance.xxx, color, saturation) / shoulder);
+            }
+
+            half3 AfternoonTone(half3 color)
+            {
+                half peak = max(color.r, max(color.g, color.b));
+                half knee = max(0.0, peak - .60);
+                half shoulder = .60 + .40 * knee / (.40 + knee);
+                return color * lerp(1.0, shoulder / max(.001, peak), step(.60, peak));
             }
 
             float Depth(float2 uv)
@@ -146,8 +155,8 @@ Shader "Hidden/GirlShooter/HarborGrade"
                          + Concavity(depthUv, float2(-radius.x, radius.y) * 0.72, center);
                 float contactFade = 1.0 - smoothstep(12.0, 31.0, center);
                 value *= 1.0 - min(0.29, ao * 0.112) * contactFade;
-                value += tex2D(_HarborGlow, i.uv).rgb * 0.11;
-                value = HarborTone(value);
+                value += tex2D(_HarborGlow, i.uv).rgb * lerp(.11, .041, _Daylight);
+                value = _Daylight > .5 ? AfternoonTone(value) : HarborTone(value);
 
                 float2 vig = i.uv * 2.0 - 1.0;
                 float radialDist = dot(vig, vig);
@@ -161,7 +170,7 @@ Shader "Hidden/GirlShooter/HarborGrade"
                     value = deathDesat;
                 }
                 float grain = frac(52.9829189 * frac(dot(floor(i.uv * _MainTex_TexelSize.zw), float2(0.06711056, 0.00583715))));
-                value = max(0.0, value + (grain - 0.5) * 0.002);
+                value = max(0.0, value + (grain - 0.5) * 0.002 * (1.0 - _Daylight));
                 return half4(value, 1.0);
             }
             ENDCG

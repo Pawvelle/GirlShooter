@@ -64,7 +64,7 @@ public static partial class HarborStage
         var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
         var camera = cameraObject.AddComponent<Camera>();
         cameraObject.AddComponent<AudioListener>();
-        cameraObject.AddComponent<HarborGrade>().Configure(Shader.Find("Hidden/GirlShooter/HarborGrade"));
+        cameraObject.AddComponent<HarborGrade>().Configure(Shader.Find("Hidden/GirlShooter/HarborGrade"), daylight: true);
         camera.renderingPath = RenderingPath.Forward;
         camera.clearFlags = CameraClearFlags.Skybox;
         camera.allowHDR = true;
@@ -78,9 +78,6 @@ public static partial class HarborStage
         var sound = director.AddComponent<HarborSound>();
         sound.Configure(AssetDatabase.LoadAssetAtPath<AudioClip>(operation + "Breakwater Ambience.wav"),
             AssetDatabase.LoadAssetAtPath<AudioClip>(operation + "Breakwater Tension.wav"));
-
-        var atmosphere = director.AddComponent<HarborAtmosphere>();
-        atmosphere.Configure(player.transform, stage.Tracer);
 
         var game = director.AddComponent<ThirdPersonGame>();
         game.Configure(camera, player.GetComponent<HarborFighter>(), savedBot.GetComponent<HarborFighter>(),
@@ -98,7 +95,7 @@ public static partial class HarborStage
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new IOException("Main scene could not be saved.");
         AssetDatabase.SaveAssets();
-        Debug.Log("Harbor district saved with the blue-hour lighting and environment presets.");
+        Debug.Log("Harbor district saved with the Pier 04 afternoon benchmark.");
     }
 
     static NavMeshDataInstance BakeNavigation(Transform root)

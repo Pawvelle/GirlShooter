@@ -1,5 +1,7 @@
 # Harbor Night Patrol 美术与渲染规范
 
+此文保留第一轮蓝调夜间基准。当前标杆见 [04 号码头午后标杆](PIER04_AFTERNOON.md)。
+
 标杆关卡为 Assets/Scenes/Main.unity，覆盖南侧海关入口、装卸棚、北龙门架、沿街拱廊和远处的渡轮工场。项目使用 Unity 6000.6.10f1、Built-in Forward、Linear 色彩空间及 HDR 场景颜色。当前构建列表只有港口主场景。Unity-Chan 的示例场景和归档场景可用于查阅历史资产。
 
 ## 美术方向

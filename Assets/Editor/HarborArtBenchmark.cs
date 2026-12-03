@@ -125,6 +125,20 @@ public static class HarborArtBenchmark
             new Vector3(-1.4f, 1.70f, -17.6f), 62f);
         Capture(output, "04-north-works", new Vector3(1.2f, 2.05f, 5.9f),
             new Vector3(1.4f, 2.7f, 22f), 59f);
+        Capture(output, "06-tern-patrol-van", new Vector3(.25f, 1.42f, -24.64f),
+            new Vector3(3.53f, 1.02f, -20.87f), 46f);
+        Capture(output, "07-tern-wheel-and-livery", new Vector3(1.62f, .95f, -22.44f),
+            new Vector3(3.17f, .78f, -21.15f), 61f);
+        Capture(output, "08-lantern-house", new Vector3(-.38f, 4.14f, -26.27f),
+            new Vector3(-7.1f, 4.05f, -22.6f), 68f);
+        Capture(output, "09-pier-freight", new Vector3(2.86f, 1.56f, -17.56f),
+            new Vector3(5.87f, 1.36f, -12.79f), 54f);
+        Capture(output, "10-precast-barrier", new Vector3(-.72f, 1.08f, -18.45f),
+            new Vector3(-2.68f, .52f, -16.10f), 46f);
+        Capture(output, "11-shed-approach", new Vector3(1.52f, 2.33f, -16.40f),
+            new Vector3(-.33f, 3.23f, -.50f), 62f);
+        Capture(output, "12-day-shift-vending", new Vector3(-3.65f, 1.37f, -20.28f),
+            new Vector3(-5.85f, 1.13f, -18.25f), 48f);
     }
 
     static string Output => SessionState.GetString(OutputKey, "");
