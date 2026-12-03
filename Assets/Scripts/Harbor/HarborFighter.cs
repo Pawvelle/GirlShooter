@@ -39,10 +39,10 @@ public sealed class HarborFighter : MonoBehaviour
     public NavMeshAgent Agent { get; private set; }
     public bool IsMechanical => hound != null;
     public Vector3 Muzzle => muzzle.position;
-    public Vector3 Sight => rifle.TransformPoint(new Vector3(0f, 0.072f, 0.08f));
+    public Vector3 Sight => rifle.TransformPoint(new Vector3(0f, 0.068f, 0.07f));
     public Quaternion RifleRotation => rifle.rotation;
     public Vector3 Chest => hound != null ? hound.Center : transform.position + Vector3.up * (shoulderHeight - .16f - StanceDrop);
-    public Vector3 Eye => hound != null ? hound.Eye : transform.position + Vector3.up * (headHeight + .03f - StanceDrop);
+    public Vector3 Eye => hound != null ? hound.Eye : head != null ? head.position + Vector3.up * 0.078f : transform.position + Vector3.up * (headHeight + .03f - StanceDrop);
     public int Health { get; private set; }
     public int MaxHealth { get; private set; }
     public int Ammo { get; private set; }
@@ -74,6 +74,8 @@ public sealed class HarborFighter : MonoBehaviour
     float lastAimYaw, lastAimPitch, swayYaw, swayPitch, landDip, landVel;
     float headPitch, nextBlink, hitFlash;
     float accelPitch, accelBank, airPitch, upperLayerWeight = 0.86f, deadFade = 1f, deadTime;
+    Quaternion cachedWeaponAim = Quaternion.identity, cachedWeaponRot = Quaternion.identity;
+    float cachedRaise, cachedLower;
     Vector3 prevLocalVel;
     Vector3 gaitOffset;
     float downTime;
@@ -197,7 +199,9 @@ public sealed class HarborFighter : MonoBehaviour
         reloadGrip = 0f;
         NextShot = 0f;
         kick = headPitch = runStance = slideStance = crouchStance = crouchMove = strideSide = strideForward = combatSprint = hitFlash = 0f;
-        accelPitch = accelBank = 0f;
+        accelPitch = accelBank = airPitch = 0f;
+        cachedRaise = cachedLower = 0f;
+        cachedWeaponAim = cachedWeaponRot = transform.rotation;
         prevLocalVel = Vector3.zero;
         upperLayerWeight = 0.86f;
         deadFade = 1f;
@@ -441,15 +445,31 @@ public sealed class HarborFighter : MonoBehaviour
         headPitch = Mathf.Lerp(headPitch, -elevation * 22f, 1f - Mathf.Exp(-16f * dt));
         float raise = Mathf.Max(0f, elevation);
         float lower = Mathf.Max(0f, -elevation);
-        float visibleDrop = Mathf.Max(crouchStance * CrouchDrop * 0.88f, slideStance * SlideDrop * 0.90f);
-
-        Vector3 stock = transform.TransformPoint(new Vector3(
-            0.125f * rifleScale + raise * 0.068f - lower * 0.020f + runStance * 0.015f,
-            shoulderHeight - .132f + readyStance * .028f - visibleDrop - runStance * .045f,
-            .126f * rifleScale + raise * .080f + reloadGrip * .022f + runStance * .038f + slideStance * 0.045f) + gaitOffset);
         Quaternion weaponRot = weaponAim * Quaternion.Euler(-kick * 3.1f, 0f, raise * 10f);
-        Vector3 receiver = stock + weaponRot * (new Vector3(0f, 0.016f, 0.175f) * rifleScale);
-        rifle.SetPositionAndRotation(receiver - weaponAim * Vector3.forward * (kick * 0.018f), weaponRot);
+
+        cachedWeaponAim = weaponAim;
+        cachedWeaponRot = weaponRot;
+        cachedRaise = raise;
+        cachedLower = lower;
+
+        PlaceRifleRelativeToHead();
+    }
+
+    void PlaceRifleRelativeToHead()
+    {
+        if (rifle == null) return;
+        Vector3 headLocal = head != null
+            ? transform.InverseTransformPoint(head.position)
+            : new Vector3(0f, headHeight - StanceDrop, 0f);
+        float anchorY = headLocal.y - 0.082f + readyStance * 0.076f - runStance * 0.095f;
+        float anchorZ = headLocal.z + 0.145f * rifleScale + cachedRaise * 0.072f + reloadGrip * 0.022f
+            + runStance * 0.038f + slideStance * 0.045f;
+        Vector3 stock = transform.TransformPoint(new Vector3(
+            0.136f * rifleScale + cachedRaise * 0.062f - cachedLower * 0.020f + runStance * 0.015f,
+            anchorY,
+            anchorZ) + gaitOffset);
+        Vector3 receiver = stock + cachedWeaponRot * (new Vector3(0f, 0.014f, 0.175f) * rifleScale);
+        rifle.SetPositionAndRotation(receiver - cachedWeaponAim * Vector3.forward * (kick * 0.018f), cachedWeaponRot);
     }
 
     void ApplyHitFlash(float amount)
@@ -562,13 +582,14 @@ public sealed class HarborFighter : MonoBehaviour
                 * Quaternion.AngleAxis(headYawCounter, transform.up) * head.rotation;
 
         AddExpression();
+        PlaceRifleRelativeToHead();
 
         float tilt = Vector3.Dot(rifle.forward, transform.up);
         float raised = Mathf.Clamp01(tilt * 1.5f);
         float supportClearance = Mathf.Clamp01(Mathf.Abs(tilt) * 1.5f);
 
-        Vector3 outRight = transform.TransformDirection(new Vector3(1.12f + 1.95f * raised, -0.92f + 0.34f * raised, -0.22f));
-        Vector3 outLeft = transform.TransformDirection(new Vector3(-1.02f - 0.30f * raised, -0.95f, -0.18f));
+        Vector3 outRight = transform.TransformDirection(new Vector3(0.95f + 1.85f * raised, -0.92f + 0.34f * raised, -0.22f));
+        Vector3 outLeft = transform.TransformDirection(new Vector3(-0.88f - 0.30f * raised, -0.95f, -0.18f));
         Vector3 trigger = rightGrip.position + rifle.TransformVector(Vector3.right * (0.008f * raised));
         rightArm.Place(trigger, rightGrip.rotation, outRight, 1f);
 

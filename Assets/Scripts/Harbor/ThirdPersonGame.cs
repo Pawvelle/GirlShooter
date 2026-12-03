@@ -133,6 +133,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         openingView.allowMSAA = false;
         view.enabled = false;
         titleOpened = Time.unscaledTime;
+        titleElapsed = 0f;
+        titleLastTick = Time.unscaledTime;
     }
 
     void Update()
@@ -140,7 +142,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         if (phase == Phase.Title)
         {
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) RequestStart();
-            if (openingExitAt >= 0f && Time.unscaledTime - openingExitAt >= .35f) Begin();
+            if (openingExitAt >= 0f && Time.unscaledTime - openingExitAt >= .42f) Begin();
             return;
         }
         if (phase == Phase.Win || phase == Phase.Lose)
@@ -151,7 +153,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            SetPhase(phase == Phase.Play ? Phase.Pause : Phase.Play);
+            if (phase == Phase.Pause && pauseShowControls)
+                pauseShowControls = false;
+            else
+                SetPhase(phase == Phase.Play ? Phase.Pause : Phase.Play);
             return;
         }
         if (phase == Phase.Pause) return;
@@ -254,6 +259,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     void SetPhase(Phase next)
     {
         phase = next;
+        pauseShowControls = false;
         bool opening = next == Phase.Title;
         view.enabled = !opening;
         if (openingView != null) openingView.enabled = opening;

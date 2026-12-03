@@ -210,12 +210,14 @@ public static class HarborVisualVerifier
         RenderShot(cam, grade, p + fwd * 1.55f + right * 1.65f + Vector3.up * 0.85f,
             p + Vector3.up * 0.55f, 45f, "15_pose_death_kneel.png");
 
-        // 16. Pose: Death Phase 2 — Collapses Down to Asphalt (~1.50s total)
+        // 16. Pose: Death Phase 2 — Collapses Down to Asphalt (~1.50s total) with crimson-noir death filter
         for (int i = 0; i < 38; i++)
             StepPose(fighter, rig, Vector3.zero, baseAim, false, false, 0.025f, false, true, 0f, false);
         LogPosture("DeathFall", player.transform, rig);
+        if (grade != null) grade.SetDeathEffect(0.85f);
         RenderShot(cam, grade, p + fwd * 1.85f + right * 1.95f + Vector3.up * 0.95f,
             p + Vector3.up * 0.22f, 45f, "16_pose_death_fall.png");
+        if (grade != null) grade.SetDeathEffect(0f);
 
         Debug.Log("All 16 visual verification screenshots written to " + VerifyDir);
     }
@@ -240,7 +242,10 @@ public static class HarborVisualVerifier
         var rifle = root.Find("HBR-30X Nocturne");
         var rGrip = rifle != null ? rifle.Find("Trigger wrist") : null;
         var lGrip = rifle != null ? rifle.Find("Support wrist") : null;
-        Debug.Log($"[Posture:{label}] headZ-hipsZ={fwdLean:F3}m, stanceWidth={stanceW:F3}m, headY={headH:F3}m, minFootY={minFootY:F3}m, lKneeY={lKneeY:F3}m, rKneeY={rKneeY:F3}m | rHand={rHand?.position} rGrip={rGrip?.position} lHand={lHand?.position} lGrip={lGrip?.position}");
+        var fighter = root.GetComponent<HarborFighter>();
+        float eyeH = headH + 0.078f;
+        float sightH = fighter != null ? root.InverseTransformPoint(fighter.Sight).y : -1f;
+        Debug.Log($"[Posture:{label}] headZ-hipsZ={fwdLean:F3}m, stanceWidth={stanceW:F3}m, headY={headH:F3}m, eyeY={eyeH:F3}m, sightY={sightH:F3}m, sight-eye={(sightH - eyeH):+0.000;-0.000;0.000}m, minFootY={minFootY:F3}m, lKneeY={lKneeY:F3}m, rKneeY={rKneeY:F3}m | rHand={rHand?.position} rGrip={rGrip?.position} lHand={lHand?.position} lGrip={lGrip?.position}");
     }
 
     static void InitFighterForVerify(HarborFighter fighter, Animator rig)

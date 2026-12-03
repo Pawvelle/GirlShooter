@@ -550,18 +550,18 @@ public static class TacticalAnimationBuilder
             float t = k / 4f;
             float breath = Mathf.Sin(t * Mathf.PI * 2f);
             float sway = Mathf.Cos(t * Mathf.PI * 2f);
-            b.RootPose(t, new Vector3(0.003f * sway, 0.925f + 0.004f * breath, 0f),
-                new Vector3(lean, yaw + 0.6f * sway, 0f));
+            b.RootPose(t, new Vector3(0.005f * sway, 0.925f + 0.004f * breath, 0f),
+                new Vector3(lean, yaw + 0.8f * sway, 0f));
 
-            // POSITIVE Spine/Chest Front-Back = forward athletic ready lean (NEVER backward!)
-            b.Muscle("Spine Front-Back", t, (aiming ? 0.12f : 0.08f) + 0.018f * breath);
-            b.Muscle("Spine Left-Right", t, -0.02f);
+            // Negative Spine/Chest Front-Back = forward athletic ready lean
+            b.Muscle("Spine Front-Back", t, (aiming ? -0.12f : -0.08f) + 0.018f * breath);
+            b.Muscle("Spine Left-Right", t, -0.02f + 0.012f * sway);
             b.Muscle("Spine Twist Left-Right", t, -0.08f);
-            b.Muscle("Chest Front-Back", t, 0.06f + 0.015f * breath);
+            b.Muscle("Chest Front-Back", t, -0.08f + 0.015f * breath);
             b.Muscle("Chest Twist Left-Right", t, -0.10f);
-            b.Muscle("UpperChest Front-Back", t, 0.03f + 0.012f * breath);
-            b.Muscle("Neck Nod Down-Up", t, -0.04f);
-            b.Muscle("Head Nod Down-Up", t, -0.04f);
+            b.Muscle("UpperChest Front-Back", t, -0.04f + 0.012f * breath);
+            b.Muscle("Neck Nod Down-Up", t, 0.04f);
+            b.Muscle("Head Nod Down-Up", t, 0.04f);
             b.Muscle("Head Turn Left-Right", t, 0.14f);
 
             // Grounded shoulder-width combat stance: POSITIVE In-Out abducts legs outward!
@@ -594,24 +594,24 @@ public static class TacticalAnimationBuilder
         {
             float t = i / 4f;
             float breath = Mathf.Sin(t * Mathf.PI * 2f);
-            // Authentic tactical one-knee crouch with natural forward cover hunch (Negative Upper Leg = forward, Positive = backward)
-            b.RootPose(t, new Vector3(0f, 0.545f + 0.004f * breath, 0f), new Vector3(9f, 18f, -3f));
+            // Authentic tactical one-knee crouch with natural forward cover hunch & flat planted front boot
+            b.RootPose(t, new Vector3(0f, 0.562f + 0.004f * breath, 0f), new Vector3(7f, 18f, -3f));
 
-            b.Muscle("Spine Front-Back", t, -0.26f + 0.015f * breath);
-            b.Muscle("Chest Front-Back", t, -0.16f + 0.010f * breath);
-            b.Muscle("UpperChest Front-Back", t, -0.08f);
+            b.Muscle("Spine Front-Back", t, -0.22f + 0.015f * breath);
+            b.Muscle("Chest Front-Back", t, -0.14f + 0.010f * breath);
+            b.Muscle("UpperChest Front-Back", t, -0.07f);
             b.Muscle("Spine Twist Left-Right", t, -0.10f);
             b.Muscle("Chest Twist Left-Right", t, -0.10f);
-            b.Muscle("Neck Nod Down-Up", t, 0.09f);
-            b.Muscle("Head Nod Down-Up", t, 0.09f);
+            b.Muscle("Neck Nod Down-Up", t, 0.10f);
+            b.Muscle("Head Nod Down-Up", t, 0.10f);
             b.Muscle("Head Turn Left-Right", t, 0.14f);
 
-            // Front supporting left leg: negative Front-Back drives thigh FORWARD horizontal, upright shin, flat boot
-            b.Muscle("Left Upper Leg Front-Back", t, -0.92f);
+            // Front supporting left leg: negative Front-Back drives thigh FORWARD, vertical shin, flat planted sole
+            b.Muscle("Left Upper Leg Front-Back", t, -0.88f);
             b.Muscle("Left Upper Leg In-Out", t, 0.25f);
             b.Muscle("Left Upper Leg Twist In-Out", t, 0.08f);
-            b.Muscle("Left Lower Leg Stretch", t, 0.02f);
-            b.Muscle("Left Foot Up-Down", t, 0.16f);
+            b.Muscle("Left Lower Leg Stretch", t, -0.08f);
+            b.Muscle("Left Foot Up-Down", t, -0.18f);
 
             // Rear kneeling right leg: vertical thigh resting right knee cleanly on asphalt, toes planted
             b.Muscle("Right Upper Leg Front-Back", t, 0.06f);
@@ -685,10 +685,10 @@ public static class TacticalAnimationBuilder
                 b.Muscle("Right Lower Leg Stretch", t, 0.28f);
                 b.Muscle("Right Foot Up-Down", t, -0.20f);
 
-                b.Muscle("Left Upper Leg Front-Back", t, 0.46f + wave);
+                b.Muscle("Left Upper Leg Front-Back", t, 0.48f + wave);
                 b.Muscle("Left Upper Leg In-Out", t, 0.14f);
-                b.Muscle("Left Lower Leg Stretch", t, 0.46f);
-                b.Muscle("Left Foot Up-Down", t, -0.34f);
+                b.Muscle("Left Lower Leg Stretch", t, 0.34f);
+                b.Muscle("Left Foot Up-Down", t, -0.36f);
             }
             else if (phaseMode == 0)
             {

@@ -325,15 +325,13 @@ def build_vesper_outfit():
     mat_leather = make_mat("Mat_Leather", (0.045, 0.048, 0.065, 1.0), metallic=0.14, roughness=0.28)
     mat_crimson = make_mat("Mat_CrimsonAccent", (0.72, 0.10, 0.18, 1.0), metallic=0.18, roughness=0.32)
 
-    # 1) Sleek Midnight-Navy Tactical Bodysuit + Precision-Measured Fitted Combat Shorts (seamless waist-to-thigh curve)
+    # 1) Sleek Midnight-Navy Tactical Bodysuit + Precision-Measured Fitted Combat Shorts (smooth neckline & sternum harness)
     def keep_bodysuit(c):
         if c.z < 0.835 or c.z > 1.395:
             return False
         if abs(c.x) > 0.155 and c.z < 1.24:
             return False
         if abs(c.x) > 0.165:
-            return False
-        if c.y > 0.032 and 1.275 < c.z < 1.320 and abs(c.x) < 0.032:
             return False
         return True
 
@@ -349,6 +347,16 @@ def build_vesper_outfit():
         lambda c: 1.368 <= c.z <= 1.404 and abs(c.x) <= 0.072,
         0.0056, mat_crimson, solidify=0.0020, subdiv=1, smooth_iters=3
     )
+    sternum_harness = extract_shell_from_skin(
+        skin, "SternumHarness",
+        lambda c: (1.235 <= c.z <= 1.345) and (abs(c.x) <= 0.032) and (c.y > 0.032),
+        0.0050, mat_trim, solidify=0.0018, subdiv=1, smooth_iters=3
+    )
+    sternum_core = extract_shell_from_skin(
+        skin, "SternumCore",
+        lambda c: (1.255 <= c.z <= 1.325) and (abs(c.x) <= 0.016) and (c.y > 0.032),
+        0.0064, mat_crimson, solidify=0.0016, subdiv=1, smooth_iters=3
+    )
     back_piping = extract_shell_from_skin(
         skin, "BackSpinePiping",
         lambda c: (1.07 <= c.z <= 1.33) and (abs(c.x) <= 0.036) and (c.y < -0.02),
@@ -359,12 +367,12 @@ def build_vesper_outfit():
         lambda c: (1.17 <= c.z <= 1.31) and (abs(c.x) <= 0.026) and (c.y < -0.02),
         0.0068, mat_crimson, solidify=0.0020, subdiv=1, smooth_iters=3
     )
-    bodysuit_parts = [bodysuit, collar_base, collar_crimson, back_piping, back_crimson]
+    bodysuit_parts = [bodysuit, collar_base, collar_crimson, sternum_harness, sternum_core, back_piping, back_crimson]
 
-    # Fitted tailored shorts cuffs with crisp straight hems (subsurf smooth silhouette)
+    # Tight elliptical 28-segment shorts legs (seamless below hips with zero z-fighting or hip flare)
     skin_verts = [v.co for v in skin.data.vertices]
     for side in (-1, 1):
-        z_levels = [0.862, 0.834, 0.805, 0.774, 0.754]
+        z_levels = [0.848, 0.822, 0.794, 0.770, 0.752]
         n_seg = 28
         rings = []
         mats_ring = []
@@ -372,7 +380,7 @@ def build_vesper_outfit():
             band = [co for co in skin_verts if abs(co.z - zl) < 0.025 and side * co.x > 0.012]
             cx = sum(co.x for co in band) / len(band)
             cy = sum(co.y for co in band) / len(band)
-            offset = 0.0018 if r_idx == 0 else 0.0024
+            offset = 0.0036
             rx = max(abs(co.x - cx) for co in band) + offset
             ry = max(abs(co.y - cy) for co in band) + offset
             ring = []
@@ -397,65 +405,65 @@ def build_vesper_outfit():
 
     bodysuit = join_objects(bodysuit_parts, "Vesper_Bodysuit", run_auto_uv=False)
 
-    # 2) Sleek Cropped Tactical Jacket + Crimson Squad Arm Bands + Compact Hip Flaps (no knee coattails)
+    # 2) Sleek Cropped Tactical Jacket + Crimson Squad Arm Bands + Clean Lofted Wrist Cuffs
     def keep_coat(c):
         in_torso = (1.035 <= c.z <= 1.360) and (abs(c.x) <= 0.185)
         if in_torso:
             if c.y > 0.012 and abs(c.x) < 0.048 and c.z < 1.31:
                 return False
             return True
-        in_sleeves = (1.165 <= c.z <= 1.40) and (0.145 <= abs(c.x) <= 0.445)
+        in_sleeves = (1.165 <= c.z <= 1.40) and (0.145 <= abs(c.x) <= 0.405)
         return in_sleeves
 
     coat_core = extract_shell_from_skin(skin, "CoatCore", keep_coat, 0.0082, mat_coat,
                                         solidify=0.0036, subdiv=1, smooth_iters=5)
-    coat_cuffs = extract_shell_from_skin(
-        skin, "CoatCuffs",
-        lambda c: (1.160 <= c.z <= 1.405) and (0.405 <= abs(c.x) <= 0.452),
-        0.0102, mat_trim, solidify=0.0028, subdiv=1, smooth_iters=3
-    )
     arm_band_crimson = extract_shell_from_skin(
         skin, "ArmBandCrimson",
         lambda c: (1.225 <= c.z <= 1.355) and (0.205 <= abs(c.x) <= 0.275),
-        0.0108, mat_crimson, solidify=0.0028, subdiv=1, smooth_iters=3
+        0.0102, mat_crimson, solidify=0.0024, subdiv=1, smooth_iters=3
     )
-    coat_parts = [coat_core, coat_cuffs, arm_band_crimson]
+    tail_peplum = extract_shell_from_skin(
+        skin, "TailPeplum",
+        lambda c: (0.905 <= c.z <= 1.045) and (c.y <= 0.012) and (abs(c.x) <= 0.185),
+        0.0085, mat_coat, solidify=0.0030, subdiv=1, smooth_iters=4
+    )
+    tail_peplum_trim = extract_shell_from_skin(
+        skin, "TailPeplumTrim",
+        lambda c: (0.902 <= c.z <= 0.916) and (c.y <= 0.012) and (abs(c.x) <= 0.185),
+        0.0094, mat_crimson, solidify=0.0022, subdiv=1, smooth_iters=3
+    )
+    coat_parts = [coat_core, arm_band_crimson, tail_peplum, tail_peplum_trim]
 
-    # Compact contoured waist hip flaps (0.17m tailored tactical peplum, leaves legs/shorts clearly visible)
     for side in (-1, 1):
-        length = 0.17
+        x_levels = [0.390, 0.408, 0.424]
+        n_seg = 20
         rings = []
         mats_ring = []
-        n_rows = 8
-        n_cols = 10
-        for r in range(n_rows):
-            t = r / (n_rows - 1)
-            z = 1.045 - t * length
-            flare_back = -0.092 - 0.045 * (t ** 1.1)
-            inner_x = side * (0.045 + 0.025 * t)
-            outer_x = side * (0.142 + 0.032 * math.sin(t * math.pi * 0.72))
+        for r_idx, xl in enumerate(x_levels):
+            band = [co for co in skin_verts if abs(side * co.x - xl) < 0.025 and 1.15 <= co.z <= 1.40]
+            cy = sum(co.y for co in band) / len(band)
+            cz = sum(co.z for co in band) / len(band)
+            ry = max(abs(co.y - cy) for co in band) + 0.0048
+            rz = max(abs(co.z - cz) for co in band) + 0.0048
             ring = []
-            for c in range(n_cols):
-                u = c / (n_cols - 1)
-                x = inner_x * (1.0 - u) + outer_x * u
-                side_curve = (1.0 - t * 0.45) * 0.055 * (u ** 1.45)
-                y = flare_back + side_curve
-                ring.append(Vector((x, y, z)))
+            for s in range(n_seg):
+                ang = s * (2.0 * math.pi / n_seg)
+                ring.append(Vector((side * xl, cy + math.cos(ang) * ry, cz + math.sin(ang) * rz)))
             rings.append(ring)
-            if r < n_rows - 1:
-                mats_ring.append(1 if r == n_rows - 2 else 0)
-        flap = loft_rings(f"HipFlap_{side}", rings, None, closed_loop=False, cap_ends=False,
-                          material_per_ring=mats_ring, materials=[mat_coat, mat_crimson])
-        sol = flap.modifiers.new("Solidify", "SOLIDIFY")
-        sol.thickness = 0.0038
-        sol.offset = 0.0
-        sub = flap.modifiers.new("Subsurf", "SUBSURF")
+            if r_idx < len(x_levels) - 1:
+                mats_ring.append(1 if r_idx == len(x_levels) - 2 else 0)
+        cuff = loft_rings(f"WristCuff_{side}", rings, None, closed_loop=True, cap_ends=False,
+                          material_per_ring=mats_ring, materials=[mat_coat, mat_trim])
+        sol = cuff.modifiers.new("Solidify", "SOLIDIFY")
+        sol.thickness = 0.0020
+        sol.offset = 1.0
+        sub = cuff.modifiers.new("Subsurf", "SUBSURF")
         sub.levels = 1
         sub.render_levels = 1
-        apply_all_modifiers(flap)
-        planar_uv(flap)
-        set_smooth(flap)
-        coat_parts.append(flap)
+        apply_all_modifiers(cuff)
+        planar_uv(cuff)
+        set_smooth(cuff)
+        coat_parts.append(cuff)
 
     coat = join_objects(coat_parts, "Vesper_Coat", run_auto_uv=False)
 
@@ -471,9 +479,9 @@ def build_vesper_outfit():
     gear_parts.extend([belt, buckle, buckle_core])
 
     for side in (-1, 1):
-        pouch = add_box(f"HipPouch_{side}", (side * 0.102, -0.090, 0.955), (0.044, 0.020, 0.062), mat_leather,
-                        rot=(math.radians(8), 0, math.radians(-side * 18)), bevel=0.008, segments=4)
-        flap = add_cyl(f"PouchLatch_{side}", (side * 0.106, -0.098, 0.966), 0.008, 0.008, mat_crimson,
+        pouch = add_box(f"HipPouch_{side}", (side * 0.092, -0.076, 0.955), (0.042, 0.016, 0.058), mat_leather,
+                        rot=(math.radians(8), 0, math.radians(-side * 16)), bevel=0.007, segments=4)
+        flap = add_cyl(f"PouchLatch_{side}", (side * 0.095, -0.084, 0.966), 0.007, 0.007, mat_crimson,
                        rot=(math.radians(90), 0, 0), verts=14, bevel=0.002)
         gear_parts.extend([pouch, flap])
 
@@ -511,10 +519,13 @@ def build_vesper_outfit():
     )
     boot_ankle_strap = extract_shell_from_skin(
         skin, "BootAnkleStrap",
-        lambda c: (0.135 <= c.z <= 0.215) and (abs(c.x) > 0.025),
-        0.0078, mat_trim, solidify=0.0020, subdiv=1, smooth_iters=3
+        lambda c: (0.140 <= c.z <= 0.175) and (abs(c.x) > 0.025),
+        0.0068, mat_leather, solidify=0.0020, subdiv=1, smooth_iters=3
     )
     gear_parts.extend([boots_shell, boot_cuffs, boot_tab, boot_ankle_strap])
+    for side in (-1, 1):
+        gear_parts.append(add_box(f"BootAnkleBuckle_{side}", (side * 0.088, -0.015, 0.158), (0.010, 0.022, 0.016),
+                                  mat_trim, bevel=0.002, segments=2))
 
     gear_boots = join_objects(gear_parts, "Vesper_GearBoots")
 
@@ -553,11 +564,11 @@ def build_rifle():
 
     # Note: In Blender +Y is forward (maps to Unity +Z), +Z is up (maps to Unity +Y).
     parts = []
-    # Smoothly chamfered ergonomic anime receiver & fluted handguard (softer non-blocky bevels)
-    parts.append(add_box("UpperReceiver", (0, 0.06, 0.022), (0.048, 0.25, 0.044), m_ivory, bevel=0.009, segments=4))
-    parts.append(add_box("LowerReceiver", (0, 0.055, -0.015), (0.044, 0.23, 0.042), m_dark, bevel=0.008, segments=3))
-    parts.append(add_box("Handguard", (0, 0.28, 0.006), (0.046, 0.20, 0.054), m_dark, bevel=0.010, segments=4))
-    parts.append(add_box("HandguardSleeve", (0, 0.26, 0.020), (0.050, 0.16, 0.026), m_ivory, bevel=0.006, segments=3))
+    # Smoothly chamfered sleek tactical carbine receiver & fluted handguard
+    parts.append(add_box("UpperReceiver", (0, 0.06, 0.020), (0.042, 0.25, 0.038), m_ivory, bevel=0.008, segments=4))
+    parts.append(add_box("LowerReceiver", (0, 0.055, -0.014), (0.038, 0.23, 0.036), m_dark, bevel=0.007, segments=3))
+    parts.append(add_box("Handguard", (0, 0.28, 0.006), (0.042, 0.20, 0.046), m_dark, bevel=0.009, segments=4))
+    parts.append(add_box("HandguardSleeve", (0, 0.26, 0.018), (0.045, 0.16, 0.022), m_ivory, bevel=0.005, segments=3))
     for i in range(5):
         vy = 0.21 + i * 0.032
         parts.append(add_box(f"Rail_{i}", (0, vy, 0.038), (0.028, 0.016, 0.008), m_steel, bevel=0.001))
@@ -590,10 +601,10 @@ def build_rifle():
     parts.append(add_box("CheekRest", (0, -0.145, 0.028), (0.036, 0.085, 0.020), m_ivory, bevel=0.005))
     parts.append(add_box("ButtPad", (0, -0.228, -0.008), (0.034, 0.024, 0.095), m_dark, bevel=0.005))
 
-    # Holographic reflex sight
-    parts.append(add_box("SightBase", (0, 0.07, 0.056), (0.034, 0.074, 0.014), m_dark, bevel=0.002))
-    parts.append(add_box("SightHood", (0, 0.07, 0.078), (0.036, 0.058, 0.034), m_dark, bevel=0.003))
-    parts.append(add_box("SightGlass", (0, 0.07, 0.078), (0.026, 0.004, 0.022), m_cyan, bevel=0.0))
+    # Sleek low-profile holographic reflex sight
+    parts.append(add_box("SightBase", (0, 0.07, 0.048), (0.032, 0.072, 0.012), m_dark, bevel=0.002))
+    parts.append(add_box("SightHood", (0, 0.07, 0.068), (0.032, 0.056, 0.028), m_dark, bevel=0.003))
+    parts.append(add_box("SightGlass", (0, 0.07, 0.068), (0.024, 0.004, 0.018), m_cyan, bevel=0.0))
 
     rifle_body = join_objects(parts, "RifleBody")
 
@@ -856,7 +867,7 @@ def build_urban_props():
 
     # 7) PatrolTruck_3D.glb (Sculpted curved anime tactical SUV/van body, cylindrical bullbar, arched fenders & 5-spoke wheels)
     reset_scene()
-    m_truck = make_mat("Truck_Body", (0.16, 0.20, 0.28, 1.0), metallic=0.45, roughness=0.38)
+    m_truck = make_mat("Truck_Body", (0.11, 0.15, 0.23, 1.0), metallic=0.25, roughness=0.48)
     m_cabin = make_mat("Truck_Trim", (0.08, 0.09, 0.13, 1.0), metallic=0.55, roughness=0.42)
     m_glass = make_mat("Truck_Glass", (0.05, 0.08, 0.14, 1.0), metallic=0.88, roughness=0.12)
     m_tire = make_mat("Truck_Tire", (0.04, 0.04, 0.05, 1.0), metallic=0.08, roughness=0.80)
@@ -867,35 +878,49 @@ def build_urban_props():
     m_bar_a = make_mat("Truck_LightbarAmber", (1.0, 0.65, 0.24, 1.0), emission=(1.0, 0.65, 0.24, 1.0), emission_strength=3.2)
 
     t = []
-    # Smooth sculpted SUV hull lofted along Y (front nose +2.22 -> sloped hood -> windshield -> crowned cargo roof -> -2.26)
-    hull_stations = [
-        # (y, halfW_bot, halfW_belt, halfW_top, z_bot, z_belt, z_top)
-        (2.20, 0.80, 0.86, 0.74, 0.42, 0.86, 1.12),
-        (1.36, 0.92, 0.98, 0.88, 0.40, 1.16, 1.24),
-        (0.98, 0.94, 0.99, 0.82, 0.40, 1.22, 1.88),
-        (0.05, 0.95, 1.00, 0.84, 0.40, 1.24, 1.98),
-        (-1.10, 0.95, 1.00, 0.84, 0.40, 1.24, 1.98),
-        (-2.22, 0.88, 0.94, 0.78, 0.42, 1.20, 1.92),
+    # 1) Lower Body + Sloped Hood (crisp automotive Bevel silhouette without Subsurf puffing)
+    lower_stations = [
+        (2.20, 0.82, 0.90, 0.84, 0.44, 0.84, 1.08),
+        (1.35, 0.92, 0.98, 0.92, 0.42, 0.88, 1.18),
+        (-1.30, 0.92, 0.98, 0.92, 0.42, 0.88, 1.20),
+        (-2.22, 0.86, 0.93, 0.88, 0.44, 0.86, 1.18),
     ]
-    hull_rings = []
-    for y_s, wb, wm, wt, zb, zm, zt in hull_stations:
-        hull_rings.append([
+    lower_rings = []
+    for y_s, wb, wm, wt, zb, zm, zt in lower_stations:
+        lower_rings.append([
             Vector((-wb, y_s, zb)),
             Vector((-wm, y_s, zm)),
             Vector((-wt, y_s, zt)),
-            Vector((0.0, y_s, zt + 0.06)),
             Vector((wt, y_s, zt)),
             Vector((wm, y_s, zm)),
             Vector((wb, y_s, zb)),
-            Vector((0.0, y_s, zb)),
         ])
-    hull = loft_rings("TruckBodySculpted", hull_rings, m_truck, closed_loop=True, cap_ends=True)
-    sub_h = hull.modifiers.new("Subsurf", "SUBSURF")
-    sub_h.levels = 1
-    sub_h.render_levels = 1
-    apply_all_modifiers(hull)
-    set_smooth(hull)
-    t.append(hull)
+    lower = loft_rings("TruckLowerBody", lower_rings, m_truck, closed_loop=True, cap_ends=True)
+    add_bevel(lower, 0.06, 3)
+    apply_all_modifiers(lower)
+    set_smooth(lower)
+    t.append(lower)
+
+    # 2) Tapered Sculpted Greenhouse (clean sloped A-pillar & rear tailgate)
+    cabin_stations = [
+        (1.26, 0.90, 0.84, 1.14, 1.20),
+        (0.76, 0.90, 0.77, 1.14, 1.94),
+        (-1.74, 0.90, 0.77, 1.14, 1.96),
+        (-2.12, 0.87, 0.82, 1.14, 1.26),
+    ]
+    cabin_rings = []
+    for y_s, wb, wt, zb, zt in cabin_stations:
+        cabin_rings.append([
+            Vector((-wb, y_s, zb)),
+            Vector((-wt, y_s, zt)),
+            Vector((wt, y_s, zt)),
+            Vector((wb, y_s, zb)),
+        ])
+    cabin = loft_rings("TruckCabin", cabin_rings, m_truck, closed_loop=True, cap_ends=True)
+    add_bevel(cabin, 0.055, 3)
+    apply_all_modifiers(cabin)
+    set_smooth(cabin)
+    t.append(cabin)
 
     # Rounded bumpers + cylindrical steel bullbar pipes
     t.append(add_box("FrontBumper", (0, 2.24, 0.44), (1.88, 0.24, 0.24), m_cabin, bevel=0.065, segments=4))
@@ -904,10 +929,15 @@ def build_urban_props():
     t.append(add_cyl("BullBarMidPipe", (0, 2.38, 0.64), 0.024, 1.48, m_cabin, rot=(0, math.radians(90), 0), verts=16))
     for bx in (-0.42, 0.42):
         t.append(add_cyl(f"BullBarPost_{bx}", (bx, 2.35, 0.66), 0.026, 0.46, m_cabin, verts=16))
-    # Windshield & side windows (flush beveled inserts)
+    # Flush tapered windshield, side glass & rear tailgate glass
     t.append(add_box("Grille", (0, 2.22, 0.88), (1.28, 0.08, 0.30), m_cabin, bevel=0.025, segments=3))
-    t.append(add_box("Windshield", (0, 1.15, 1.56), (1.52, 0.08, 0.56), m_glass, rot=(math.radians(-30), 0, 0), bevel=0.02, segments=3))
-    t.append(add_box("SideGlassF", (0, 0.58, 1.56), (1.88, 0.72, 0.42), m_glass, bevel=0.02, segments=3))
+    t.append(add_box("Windshield", (0, 1.01, 1.56), (1.44, 0.04, 0.74), m_glass, rot=(math.radians(34), 0, 0), bevel=0.012, segments=2))
+    t.append(add_box("RearGlass", (0, -1.93, 1.60), (1.36, 0.04, 0.62), m_glass, rot=(math.radians(-28.5), 0, 0), bevel=0.012, segments=2))
+    for sx in (-1, 1):
+        t.append(add_box(f"SideGlassF_{sx}", (sx * 0.835, 0.20, 1.54), (0.04, 0.92, 0.48), m_glass,
+                         rot=(0, -sx * math.radians(9.2), 0), bevel=0.012, segments=2))
+        t.append(add_box(f"SideGlassR_{sx}", (sx * 0.835, -0.95, 1.54), (0.04, 1.12, 0.48), m_glass,
+                         rot=(0, -sx * math.radians(9.2), 0), bevel=0.012, segments=2))
     for px in (-0.82, 0.82):
         t.append(add_box(f"DoorHandle_{px}", (px * 1.18, 0.52, 1.06), (0.04, 0.16, 0.045), m_cabin, bevel=0.015, segments=3))
     # Sleek curved roof rails + teardrop beveled dual-color tactical lightbar
@@ -921,15 +951,15 @@ def build_urban_props():
         t.append(add_box(f"Mirror_{sx}", (sx * 1.02, 0.98, 1.38), (0.12, 0.16, 0.18), m_cabin, bevel=0.035, segments=3))
         t.append(add_box(f"Headlight_{sx}", (sx * 0.68, 2.20, 0.94), (0.34, 0.08, 0.12), m_head, bevel=0.03, segments=3))
         t.append(add_box(f"Taillight_{sx}", (sx * 0.78, -2.24, 0.96), (0.26, 0.08, 0.18), m_tail, bevel=0.03, segments=3))
-    # 4 recessed wheels + rims + arched flares
-    for wx in (-0.86, 0.86):
+    # 4 recessed wheels + rims + non-occluding upper fender arch lips
+    for wx in (-0.90, 0.90):
         for wy in (1.42, -1.28):
             t.append(add_cyl(f"Tire_{wx}_{wy}", (wx, wy, 0.39), 0.39, 0.28, m_tire,
                              rot=(0, math.radians(90), 0), verts=28, bevel=0.04))
-            t.append(add_cyl(f"Rim_{wx}_{wy}", (wx + (0.04 if wx > 0 else -0.04), wy, 0.39), 0.23, 0.24, m_rim,
+            t.append(add_cyl(f"Rim_{wx}_{wy}", (wx + (0.05 if wx > 0 else -0.05), wy, 0.39), 0.23, 0.24, m_rim,
                              rot=(0, math.radians(90), 0), verts=18, bevel=0.015))
-            t.append(add_cyl(f"ArchFlare_{wx}_{wy}", (wx * 1.05, wy, 0.44), 0.44, 0.14, m_cabin,
-                             rot=(0, math.radians(90), 0), verts=20, bevel=0.025))
+            t.append(add_box(f"FenderLip_{wx}_{wy}", (wx * 1.03, wy, 0.85), (0.14, 0.82, 0.09), m_cabin,
+                             bevel=0.03, segments=3))
     join_objects(t, "PatrolTruck_3D")
     export_prop(t, "PatrolTruck_3D.glb")
 

@@ -8,12 +8,15 @@ public sealed partial class ThirdPersonGame
     [SerializeField] Font openingFont;
     [SerializeField] Texture2D profileArt;
 
-    static readonly Color Panel = new Color32(10, 15, 25, 255);
-    static readonly Color Border = new Color32(138, 168, 206, 255);
-    static readonly Color Amber = new Color32(232, 180, 88, 255);
-    static readonly Color Ivory = new Color32(242, 245, 250, 255);
-    static readonly Color Steel = new Color32(158, 176, 200, 255);
-    static readonly Color Crimson = new Color32(226, 70, 90, 255);
+    static readonly Color Panel = new Color32(12, 16, 24, 255);
+    static readonly Color PanelDark = new Color32(8, 10, 16, 255);
+    static readonly Color Border = new Color32(226, 236, 248, 255);
+    static readonly Color Volt = new Color32(214, 245, 56, 255);
+    static readonly Color Cyan = new Color32(72, 214, 232, 255);
+    static readonly Color Amber = new Color32(242, 184, 72, 255);
+    static readonly Color Ivory = new Color32(244, 247, 252, 255);
+    static readonly Color Steel = new Color32(156, 172, 194, 255);
+    static readonly Color Crimson = new Color32(236, 68, 92, 255);
     static readonly Color OpeningInk = new Color32(245, 245, 245, 255);
 
     const string OpeningTitle = "Harbor Night Patrol";
@@ -25,6 +28,7 @@ public sealed partial class ThirdPersonGame
     int firedRounds, landedRounds;
     float mouseScale = 1f;
     float masterVolume = 1f;
+    bool pauseShowControls;
 
     GUIStyle openingStyle;
     GUIContent[] openingGlyphs;
@@ -177,27 +181,66 @@ public sealed partial class ThirdPersonGame
     void DrawCombat(float w, float h, float scale)
     {
         float x = w * .5f, y = h * .5f;
-        float lower = h - 108f;
 
-        // 1) Top-Left Mission Card: WAVE badge + Mission + Target Diamonds
-        var mission = new Rect(24f, 20f, 254f, 60f);
-        PanelCard(mission, .84f, Amber);
-        Pill(new Rect(mission.x + 12f, mission.y + 8f, 62f, 18f), "WAVE 01", Amber, Panel);
-        Type(new Rect(mission.x + 82f, mission.y + 7f, 162f, 20f), "HARBOR NIGHT PATROL", 12, Ivory, true);
-        Type(new Rect(mission.x + 12f, mission.y + 34f, 128f, 18f),
-            "TARGET  " + bots.Count + " / " + opponentSpawns.Length, 11, Steel);
-        for (int i = 0; i < opponentSpawns.Length; i++)
-            Diamond(new Vector2(mission.xMax - 18f - i * 16f, mission.y + 42f), 4.8f,
-                i < bots.Count ? Crimson : Tint(Steel, .24f));
+        // 1) Top-Left ZZZ-Style Agent Status Card (Portrait + HP + Dash Energy + Slide Readiness)
+        var agentCard = new Rect(24f, 20f, 336f, 84f);
+        PanelCard(agentCard, .72f, Volt, 16f);
+        var pRect = new Rect(agentCard.x + 12f, agentCard.y + 9f, 66f, 66f);
+        if (profileArt != null && Event.current.type == EventType.Repaint)
+        {
+            GUI.DrawTexture(pRect, profileArt, ScaleMode.ScaleAndCrop, true, 0f, Color.white,
+                Vector4.zero, new Vector4(13f, 13f, 13f, 13f));
+            OutlineRounded(pRect, Tint(player.Health <= 28 ? Crimson : Volt, 0.85f), 13f, 1.4f);
+        }
+        var unitTag = new Rect(pRect.x + 3f, pRect.yMax - 16f, 22f, 13f);
+        FillRounded(unitTag, Tint(PanelDark, 0.88f), 5f);
+        Type(unitTag, "04", 8, Volt, true, TextAnchor.MiddleCenter);
+
+        float rx = agentCard.x + 88f;
+        Type(new Rect(rx, agentCard.y + 7f, 68f, 20f), "VESPER", 14, Ivory, true);
+        Type(new Rect(rx + 64f, agentCard.y + 9f, 64f, 16f), "UNIT-04", 10, Steel);
+        Type(new Rect(agentCard.xMax - 88f, agentCard.y + 5f, 48f, 22f),
+            player.Health.ToString("000"), 18, player.Health <= 28 ? Crimson : Ivory, true, TextAnchor.MiddleRight);
+        Type(new Rect(agentCard.xMax - 38f, agentCard.y + 9f, 28f, 16f), "/100", 10, Steel, false, TextAnchor.MiddleRight);
+
+        float fraction = player.Health / (float)player.MaxHealth;
+        float hpBarW = 234f;
+        float hpBarY = agentCard.y + 33f;
+        FillRounded(new Rect(rx, hpBarY, hpBarW, 10f), Tint(PanelDark, .90f), 5f);
+        if (shownHealth > 0.001f)
+            FillRounded(new Rect(rx, hpBarY, Mathf.Max(10f, hpBarW * Mathf.Clamp01(shownHealth)), 10f), Tint(Crimson, .78f), 5f);
+        if (fraction > 0.001f)
+        {
+            float activeW = Mathf.Max(10f, hpBarW * Mathf.Clamp01(fraction));
+            FillRounded(new Rect(rx, hpBarY, activeW, 10f), fraction <= .28f ? Crimson : Volt, 5f);
+            if (activeW > 18f)
+                DrawRibbon(new Rect(rx + 5f, hpBarY + 1.5f, activeW - 10f, 1.5f), Tint(Ivory, 0.42f));
+        }
+
+        Type(new Rect(rx, agentCard.y + 50f, 36f, 14f), "DASH", 9, Steel, true);
+        for (int i = 0; i < MaxDashCharges; i++)
+        {
+            float chargeFill = Mathf.Clamp01(dashCharges - i);
+            float bx = rx + 36f + i * 56f;
+            FillRounded(new Rect(bx, agentCard.y + 53f, 50f, 7f), Tint(PanelDark, .86f), 3.5f);
+            if (chargeFill > 0.001f)
+                FillRounded(new Rect(bx, agentCard.y + 53f, Mathf.Max(7f, 50f * chargeFill), 7f),
+                    chargeFill >= 1f ? Cyan : Tint(Cyan, 0.45f), 3.5f);
+        }
+
+        string slideLabel = IsSliding ? "SLIDING" : SlideReady ? "SLIDE READY" : "COOLDOWN";
+        Color slideBg = IsSliding ? Tint(Volt, 0.92f) : Tint(PanelDark, 0.80f);
+        Color slideFg = IsSliding ? PanelDark : SlideReady ? Ivory : Steel;
+        Pill(new Rect(agentCard.xMax - 90f, agentCard.y + 49f, 78f, 17f), slideLabel, slideBg, slideFg);
 
         if (comboCount >= 2)
         {
-            var comboRect = new Rect(24f, 86f, 132f, 28f);
-            PanelCard(comboRect, .82f, Amber);
-            Type(comboRect, "×" + comboCount + " COMBO", 14, Amber, true, TextAnchor.MiddleCenter, true);
+            var comboRect = new Rect(24f, 112f, 134f, 28f);
+            PanelCard(comboRect, .72f, Volt, 14f);
+            Type(comboRect, "×" + comboCount + " COMBO", 14, Volt, true, TextAnchor.MiddleCenter, true);
         }
 
-        // 2) Top-Center Active Target Health Bar (most recently damaged automaton)
+        // 2) Top-Center Active Target Health Bar (only when damaging an enemy)
         Bot activeTarget = null;
         float latestHit = float.MinValue;
         foreach (var b in bots)
@@ -211,74 +254,44 @@ public sealed partial class ThirdPersonGame
         if (activeTarget != null)
         {
             var barRect = new Rect(x - 165f, 20f, 330f, 36f);
-            PanelCard(barRect, .82f, Crimson);
-            Type(new Rect(barRect.x + 10f, barRect.y + 4f, 210f, 16f), "KITE-04 PATROL AUTOMAT", 11, Ivory, true);
-            Type(new Rect(barRect.xMax - 95f, barRect.y + 4f, 85f, 16f),
+            PanelCard(barRect, .74f, Crimson, 12f);
+            Type(new Rect(barRect.x + 12f, barRect.y + 4f, 208f, 16f), "KITE-04 PATROL AUTOMAT", 11, Ivory, true);
+            Type(new Rect(barRect.xMax - 95f, barRect.y + 4f, 83f, 16f),
                 activeTarget.Fighter.Health + " / " + activeTarget.Fighter.MaxHealth, 11, Steel, false, TextAnchor.MiddleRight);
-            Meter(barRect.x + 10f, barRect.y + 23f, barRect.width - 20f, 5f,
+            Meter(barRect.x + 12f, barRect.y + 23f, barRect.width - 24f, 5f,
                 activeTarget.Fighter.Health / (float)activeTarget.Fighter.MaxHealth, Crimson);
         }
 
-        // 3) Top-Right Zone Pill & Slim Rounded Quick-Hint Card
-        var zoneRect = new Rect(w - 208f, 20f, 184f, 28f);
-        FillRounded(zoneRect, Tint(Panel, .62f), 14f);
-        OutlineRounded(zoneRect, Tint(Border, .26f), 14f, 1f);
-        FillRounded(new Rect(zoneRect.x + 12f, zoneRect.y + 11f, 6f, 6f), Tint(Amber, .92f), 3f);
-        Type(new Rect(zoneRect.x + 24f, zoneRect.y + 2f, 148f, 24f), "PIER 04 AVENUE", 11, Ivory, true, TextAnchor.MiddleRight);
+        // 3) Top-Right Compact Mission Capsule (no combat HUD keybind clutter)
+        var mission = new Rect(w - 228f, 20f, 204f, 56f);
+        PanelCard(mission, .62f, Volt, 14f);
+        Pill(new Rect(mission.x + 14f, mission.y + 8f, 60f, 17f), "WAVE 01", Volt, PanelDark);
+        Type(new Rect(mission.x + 82f, mission.y + 7f, 108f, 18f), "PIER 04", 11, Ivory, true, TextAnchor.MiddleRight);
+        Type(new Rect(mission.x + 14f, mission.y + 30f, 104f, 18f),
+            "TARGET  " + bots.Count + " / " + opponentSpawns.Length, 10, Steel);
+        for (int i = 0; i < opponentSpawns.Length; i++)
+            Diamond(new Vector2(mission.xMax - 18f - i * 16f, mission.y + 39f), 4.6f,
+                i < bots.Count ? Crimson : Tint(Steel, .22f));
 
-        var keysPanel = new Rect(w - 208f, 54f, 184f, 94f);
-        PanelCard(keysPanel, .56f, Border, 12f);
-        float kx = keysPanel.x + 10f;
-        float ky = keysPanel.y + 7f;
-        float kw = keysPanel.width - 20f;
-        KeyBind(new Rect(kx, ky, kw, 15f), "C", IsSliding ? "SLIDING" : crouched ? "CROUCH" : "CROUCH / SLIDE", IsSliding || crouched);
-        KeyBind(new Rect(kx, ky + 16f, kw, 15f), "ALT", "DASH", dashLeft > 0f || dashCharges >= 1f, dashCharges < 1f ? 0.55f : 1f);
-        KeyBind(new Rect(kx, ky + 32f, kw, 15f), "RMB", "PRECISION AIM", aim);
-        KeyBind(new Rect(kx, ky + 48f, kw, 15f), "R", player.Reloading ? "RELOADING" : "RELOAD", player.Reloading);
-        KeyBind(new Rect(kx, ky + 64f, kw, 15f), "ESC", "CONTROLS & PAUSE", false, 0.85f);
+        var menuHint = new Rect(w - 118f, 82f, 94f, 22f);
+        FillRounded(menuHint, Tint(Panel, .44f), 11f);
+        OutlineRounded(menuHint, Tint(Border, .18f), 11f, 1f);
+        Type(menuHint, "ESC · MENU", 9, Steel, true, TextAnchor.MiddleCenter);
 
-        // 4) Bottom-Left Operator Status Card (Vesper portrait + HP + Dash/Slide Readiness)
-        var status = new Rect(24f, lower, 306f, 84f);
-        PanelCard(status, .66f, Amber, 14f);
-        if (profileArt != null && Event.current.type == EventType.Repaint)
-        {
-            var pRect = new Rect(status.x + 12f, status.y + 9f, 66f, 66f);
-            GUI.DrawTexture(pRect, profileArt, ScaleMode.ScaleAndCrop, true, 0f, Color.white, Vector4.zero, new Vector4(10f, 10f, 10f, 10f));
-            OutlineRounded(pRect, Tint(Ivory, 0.24f), 10f, 1f);
-        }
-        Type(new Rect(status.x + 88f, status.y + 8f, 134f, 18f), "VESPER // UNIT-04", 12, Ivory, true);
-        Type(new Rect(status.xMax - 82f, status.y + 6f, 70f, 22f),
-            player.Health.ToString("000"), 19, player.Health <= 28 ? Crimson : Ivory, true, TextAnchor.MiddleRight);
-        float fraction = player.Health / (float)player.MaxHealth;
-        Meter(status.x + 88f, status.y + 32f, 206f, 6f, shownHealth, Tint(Crimson, .65f));
-        FillRounded(new Rect(status.x + 88f, status.y + 32f, Mathf.Max(6f * Mathf.Clamp01(fraction), 206f * fraction), 6f),
-            fraction <= .28f ? Crimson : Amber, 3f);
-
-        // Dash Charges + Slide Indicator
-        Type(new Rect(status.x + 88f, status.y + 46f, 68f, 16f), "DASH [ALT]", 10, Steel);
-        for (int i = 0; i < MaxDashCharges; i++)
-        {
-            float chargeFill = Mathf.Clamp01(dashCharges - i);
-            Meter(status.x + 88f + i * 54f, status.y + 65f, 48f, 5f, chargeFill,
-                chargeFill >= 1f ? Ivory : Tint(Amber, 0.55f));
-        }
-
-        string slideLabel = IsSliding ? "SLIDING" : SlideReady ? "SLIDE [C] READY" : "SLIDE [C] COOL";
-        Color slideCol = IsSliding ? Amber : SlideReady ? Ivory : Steel;
-        Pill(new Rect(status.x + 202f, status.y + 52f, 92f, 19f), slideLabel, Tint(Panel, 0.72f), slideCol);
-
-        // 5) Bottom-Right Weapon Card (HBR-30X NOCTURNE + Ammo + Reload)
-        var weapon = new Rect(w - 252f, lower, 228f, 84f);
-        PanelCard(weapon, .66f, Border, 14f);
-        Type(new Rect(weapon.x + 14f, weapon.y + 8f, 138f, 18f), "HBR-30X NOCTURNE", 11, Amber, true);
-        Pill(new Rect(weapon.xMax - 70f, weapon.y + 8f, 58f, 17f), automatic ? "[V] AUTO" : "[V] SEMI", Tint(Panel, 0.72f), Ivory);
-        Type(new Rect(weapon.x + 14f, weapon.y + 30f, 76f, 42f), player.Ammo.ToString("00"),
+        // 4) Bottom-Right Minimal Weapon Capsule (Bottom-Left kept completely open)
+        var weapon = new Rect(w - 236f, h - 98f, 212f, 74f);
+        PanelCard(weapon, .66f, Cyan, 16f);
+        Type(new Rect(weapon.x + 14f, weapon.y + 8f, 128f, 16f), "HBR-30X NOCTURNE", 10, Steel, true);
+        Pill(new Rect(weapon.xMax - 58f, weapon.y + 7f, 46f, 17f), automatic ? "AUTO" : "SEMI",
+            Tint(PanelDark, 0.78f), Ivory);
+        Type(new Rect(weapon.x + 14f, weapon.y + 25f, 72f, 40f), player.Ammo.ToString("00"),
             34, player.Ammo <= 5 ? Crimson : Ivory, true);
-        Type(new Rect(weapon.x + 78f, weapon.y + 40f, 68f, 24f), "/ " + player.Reserve, 14, Steel);
-        Type(new Rect(weapon.xMax - 82f, weapon.y + 45f, 70f, 20f), player.Reloading ? "RELOADING" : "[R] RELOAD", 10,
-            player.Reloading ? Amber : Steel, true, TextAnchor.MiddleRight);
+        Type(new Rect(weapon.x + 76f, weapon.y + 37f, 64f, 22f), "/ " + player.Reserve, 14, Steel);
         if (player.Reloading)
-            Meter(weapon.x + 14f, weapon.y + 74f, weapon.width - 28f, 4f, player.ReloadProgress, Amber);
+        {
+            Type(new Rect(weapon.xMax - 84f, weapon.y + 39f, 72f, 18f), "RELOADING", 10, Volt, true, TextAnchor.MiddleRight);
+            Meter(weapon.x + 14f, weapon.y + 65f, weapon.width - 28f, 4f, player.ReloadProgress, Volt);
+        }
 
         DrawWorldOverlays(scale);
         if (player.Health > 0) DrawReticle(x, y);
@@ -308,17 +321,17 @@ public sealed partial class ThirdPersonGame
         }
     }
 
-    void KeyBind(Rect rect, string key, string action, bool active, float alpha = 1f)
+    void DrawControlRow(Rect rect, string key, string title, string desc)
     {
         if (Event.current.type != EventType.Repaint) return;
-        Color keyBg = active ? Tint(Amber, 0.90f) : Tint(Ivory, 0.08f * alpha);
-        Color keyText = active ? Panel : Tint(Ivory, 0.92f * alpha);
-        var badge = new Rect(rect.x, rect.y + 1f, 36f, rect.height - 2f);
-        FillRounded(badge, keyBg, 6f);
-        if (!active) OutlineRounded(badge, Tint(Border, 0.28f * alpha), 6f, 1f);
-        Type(badge, key, 8, keyText, true, TextAnchor.MiddleCenter);
-        Type(new Rect(rect.x + 42f, rect.y, rect.width - 42f, rect.height), action, 9,
-            Tint(active ? Amber : Steel, 0.94f * alpha), active);
+        FillRounded(rect, Tint(PanelDark, 0.74f), 10f);
+        OutlineRounded(rect, Tint(Border, 0.16f), 10f, 1f);
+        var keyRect = new Rect(rect.x + 8f, rect.y + 6f, 66f, rect.height - 12f);
+        FillRounded(keyRect, Tint(Volt, 0.16f), 7f);
+        OutlineRounded(keyRect, Tint(Volt, 0.55f), 7f, 1f);
+        Type(keyRect, key, 10, Volt, true, TextAnchor.MiddleCenter);
+        Type(new Rect(rect.x + 84f, rect.y + 3f, rect.width - 92f, 17f), title, 11, Ivory, true);
+        Type(new Rect(rect.x + 84f, rect.y + 18f, rect.width - 92f, 15f), desc, 9, Steel);
     }
 
     void Pill(Rect rect, string text, Color bg, Color fg)
@@ -458,34 +471,68 @@ public sealed partial class ThirdPersonGame
 
         Fill(new Rect(0f, 0f, w, h), Tint(Panel, .72f));
         bool paused = phase == Phase.Pause;
-        PanelCard(new Rect(x - 320f, y - 175f, 640f, paused ? 388f : 348f), .82f, Amber, 18f);
-        string title = paused ? "OPERATION PAUSED" : "SECTOR CLEARED";
-        Type(new Rect(x - 240f, y - 156f, 480f, 64f), title, 36, Ivory, true, TextAnchor.MiddleCenter);
-        if (paused)
+        if (paused && pauseShowControls)
         {
-            Setting(x, y - 54f, "AIM SENSITIVITY", ref mouseScale, .45f, 1.8f);
-            Setting(x, y - 14f, "MASTER AUDIO", ref masterVolume, 0f, 1f);
-            AudioListener.volume = masterVolume;
-            Type(new Rect(x - 305f, y + 32f, 610f, 28f),
-                "[WASD] Move  ·  [SHIFT] Sprint  ·  [C] Slide / Crouch  ·  [ALT/F] Dash  ·  [RMB] Aim  ·  [R] Reload  ·  [Q] Shoulder",
-                12, Steel, false, TextAnchor.MiddleCenter);
-            if (TextButton(new Rect(x - 130f, y + 92f, 260f, 37f), "RESUME  ·  [ESC]")) SetPhase(Phase.Play);
-        }
-        else
-        {
-            int seconds = Mathf.FloorToInt(roundTime);
-            string accuracy = firedRounds > 0 ? Mathf.RoundToInt(100f * landedRounds / firedRounds) + "%" : "—";
-            Type(new Rect(x - 268f, y - 75f, 536f, 36f),
-                "ELIMINATED " + (opponentSpawns.Length - bots.Count) + "   ·   ACCURACY " + accuracy
-                + "   ·   TIME " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00"),
-                15, Steel, false, TextAnchor.MiddleCenter);
-            if (TextButton(new Rect(x - 130f, y - 25f, 260f, 43f), "REDEPLOY  ·  [ENTER]"))
-                Begin();
+            var card = new Rect(x - 350f, y - 228f, 700f, 456f);
+            PanelCard(card, .84f, Volt, 20f);
+            Type(new Rect(x - 260f, card.y + 18f, 520f, 42f), "CONTROLS GUIDE", 32, Ivory, true, TextAnchor.MiddleCenter);
+            Type(new Rect(x - 260f, card.y + 56f, 520f, 18f), "MOVEMENT, STANCE & COMBAT INPUTS", 11, Steel, true, TextAnchor.MiddleCenter);
+            DrawRibbon(new Rect(x - 220f, card.y + 82f, 440f, 1.5f), Tint(Volt, 0.55f));
+
+            float colL = card.x + 24f;
+            float colR = card.x + 360f;
+            float colW = 316f;
+            float rowY = card.y + 96f;
+            float step = 48f;
+            DrawControlRow(new Rect(colL, rowY + step * 0f, colW, 40f), "WASD", "MOVE & STRAFE", "Diagonal tactical run with upper-body lock");
+            DrawControlRow(new Rect(colL, rowY + step * 1f, colW, 40f), "LMB", "FIRE WEAPON", "Fire HBR-30X Nocturne rifle");
+            DrawControlRow(new Rect(colL, rowY + step * 2f, colW, 40f), "RMB", "PRECISION AIM", "Tighten reticle & shoulder zoom");
+            DrawControlRow(new Rect(colL, rowY + step * 3f, colW, 40f), "SHIFT", "TACTICAL SPRINT", "Low-ready burst speed across lanes");
+            DrawControlRow(new Rect(colL, rowY + step * 4f, colW, 40f), "HOLD C", "ONE-KNEE CROUCH", "Hold to kneel in cover; release to stand");
+            DrawControlRow(new Rect(colL, rowY + step * 5f, colW, 40f), "SHIFT + C", "COMBAT SLIDE", "High-speed slide while keeping aim");
+
+            DrawControlRow(new Rect(colR, rowY + step * 0f, colW, 40f), "ALT / F", "EVASIVE DASH", "Instant directional burst (2 charges)");
+            DrawControlRow(new Rect(colR, rowY + step * 1f, colW, 40f), "SPACE", "KINETIC JUMP", "Full-leg vault & airborne stabilizer");
+            DrawControlRow(new Rect(colR, rowY + step * 2f, colW, 40f), "R", "RELOAD", "Swap HBR-30X magazine");
+            DrawControlRow(new Rect(colR, rowY + step * 3f, colW, 40f), "V", "FIRE MODE", "Toggle AUTO / SEMI fire selector");
+            DrawControlRow(new Rect(colR, rowY + step * 4f, colW, 40f), "Q", "SWAP SHOULDER", "Switch camera between right / left");
+            DrawControlRow(new Rect(colR, rowY + step * 5f, colW, 40f), "ESC", "PAUSE / BACK", "Open pause menu or exit controls");
+
+            if (TextButton(new Rect(x - 135f, card.yMax - 58f, 270f, 40f), "‹  BACK TO PAUSE"))
+                pauseShowControls = false;
+            return;
         }
 
-        if (paused && TextButton(new Rect(x - 230f, y + 150f, 220f, 37f), "RESTART"))
+        if (paused)
+        {
+            var card = new Rect(x - 320f, y - 208f, 640f, 416f);
+            PanelCard(card, .84f, Volt, 20f);
+            Type(new Rect(x - 240f, card.y + 20f, 480f, 44f), "OPERATION PAUSED", 34, Ivory, true, TextAnchor.MiddleCenter);
+            Type(new Rect(x - 240f, card.y + 62f, 480f, 18f), "VESPER // HARBOR NIGHT PATROL", 11, Steel, true, TextAnchor.MiddleCenter);
+            Setting(x, y - 78f, "AIM SENSITIVITY", ref mouseScale, .45f, 1.8f);
+            Setting(x, y - 34f, "MASTER AUDIO", ref masterVolume, 0f, 1f);
+            AudioListener.volume = masterVolume;
+            if (TextButton(new Rect(x - 140f, y + 24f, 280f, 40f), "CONTROLS GUIDE  ›"))
+                pauseShowControls = true;
+            if (TextButton(new Rect(x - 140f, y + 80f, 280f, 40f), "RESUME  ·  [ESC]")) SetPhase(Phase.Play);
+            if (TextButton(new Rect(x - 230f, y + 138f, 220f, 38f), "RESTART"))
+                Begin();
+            if (TextButton(new Rect(x + 10f, y + 138f, 220f, 38f), "RETURN TO TITLE"))
+                SetPhase(Phase.Title);
+            return;
+        }
+
+        PanelCard(new Rect(x - 320f, y - 174f, 640f, 348f), .84f, Volt, 20f);
+        Type(new Rect(x - 240f, y - 156f, 480f, 64f), "SECTOR CLEARED", 36, Ivory, true, TextAnchor.MiddleCenter);
+        int seconds = Mathf.FloorToInt(roundTime);
+        string accuracy = firedRounds > 0 ? Mathf.RoundToInt(100f * landedRounds / firedRounds) + "%" : "—";
+        Type(new Rect(x - 268f, y - 75f, 536f, 36f),
+            "ELIMINATED " + (opponentSpawns.Length - bots.Count) + "   ·   ACCURACY " + accuracy
+            + "   ·   TIME " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00"),
+            15, Steel, false, TextAnchor.MiddleCenter);
+        if (TextButton(new Rect(x - 130f, y - 25f, 260f, 43f), "REDEPLOY  ·  [ENTER]"))
             Begin();
-        if (TextButton(new Rect(paused ? x + 10f : x - 110f, paused ? y + 150f : y + 29f, 220f, 37f), "RETURN TO TITLE"))
+        if (TextButton(new Rect(x - 110f, y + 29f, 220f, 37f), "RETURN TO TITLE"))
             SetPhase(Phase.Title);
     }
 

@@ -83,12 +83,12 @@ internal sealed class HarborArm
         Vector3 inside = palm * (left ? Vector3.right : Vector3.left);
         Vector3 towardFingers = palm * Vector3.forward;
         if (fingers[0].Valid)
-            fingers[0].Curl((inside + towardFingers * 0.9f).normalized, new Vector3(19f, 21f, 12f) * wrap);
+            fingers[0].Curl((inside + towardFingers * 0.9f).normalized, new Vector3(24f, 26f, 16f) * wrap);
         for (int i = 1; i < fingers.Length; i++)
         {
             if (!fingers[i].Valid) continue;
-            // Trigger finger rests cleanly along frame; remaining fingers wrap grip
-            Vector3 angles = !left && i == 1 ? new Vector3(6f, 16f, 10f) : new Vector3(44f, 63f, 35f);
+            // Curved trigger finger rests naturally inside guard; remaining fingers wrap grip solidly
+            Vector3 angles = !left && i == 1 ? new Vector3(28f, 36f, 22f) : new Vector3(54f, 68f, 40f);
             fingers[i].Curl(inside, angles * wrap);
         }
     }
