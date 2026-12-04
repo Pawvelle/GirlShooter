@@ -241,7 +241,7 @@ Shader "GirlShooter/AnimeHero"
 
                 // Emissive tech lines + combat hit flash
                 litColor += _EmissionColor.rgb * _EmissionStrength;
-                litColor += half3(1.0, 0.35, 0.48) * (_HitFlash * 0.85);
+                litColor += half3(.85,.30,.17) * _HitFlash * (.045 + .38 * fres);
 
                 half4 result = half4(litColor, 1.0);
                 UNITY_APPLY_FOG(i.fogCoord, result);

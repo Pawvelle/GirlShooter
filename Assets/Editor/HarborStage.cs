@@ -56,7 +56,8 @@ public static partial class HarborStage
 
         var gunshot = AssetDatabase.LoadAssetAtPath<AudioClip>(Art + "Carbine.wav");
         var reload = AssetDatabase.LoadAssetAtPath<AudioClip>(Art + "Reload.wav");
-        var player = PlayerCharacter(hero, locomotion, stage, gunshot, reload);
+        var emitter = AssetDatabase.LoadAssetAtPath<AudioClip>(Art + "Nocturne pulse.wav");
+        var player = PlayerCharacter(hero, locomotion, stage, emitter, reload);
         player.name = "Vesper · Neon Harbor";
         player.transform.SetPositionAndRotation(new Vector3(-.55f, .021f, -20.14f), Quaternion.Euler(0f, 3.5f, 0f));
 
@@ -160,6 +161,8 @@ public static partial class HarborStage
         rig.runtimeAnimatorController = controller;
         rig.applyRootMotion = false;
         rig.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        fighter.AddComponent<HarborSoleContact>().Configure(
+            AssetDatabase.LoadAssetAtPath<Texture2D>(Art + "Pier04/Boot contact.png"));
 
         HideShinoOriginalUniform(rig);
         AttachVesperBlenderOutfit(rig);
@@ -559,9 +562,9 @@ public static partial class HarborStage
         var muzzle = NewGroup("Muzzle", rifle, new Vector3(0f, 0.010f, 0.535f));
         var lamp = muzzle.gameObject.AddComponent<Light>();
         lamp.type = LightType.Point;
-        lamp.color = new Color(0.55f, 0.88f, 1.0f);
-        lamp.range = 4.2f;
-        lamp.intensity = 4.4f;
+        lamp.color = new Color(1f, .80f, .54f);
+        lamp.range = 1.65f;
+        lamp.intensity = 1.6f;
         lamp.enabled = false;
 
         var flash = muzzle.gameObject.AddComponent<ParticleSystem>();
@@ -572,14 +575,23 @@ public static partial class HarborStage
         main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.6f);
         main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.145f);
         main.startColor = new ParticleSystem.MinMaxGradient(
-            new Color(0.55f, 0.94f, 1.0f),
+            new Color(1f, .93f, .73f),
             new Color(1.0f, 0.76f, 0.35f));
         var emission = flash.emission;
         emission.enabled = false;
         var shape = flash.shape;
         shape.angle = 18f;
         shape.radius = 0.025f;
-        flash.GetComponent<ParticleSystemRenderer>().sharedMaterial = art.Tracer;
+        string flashPath = Art + "Pier04/Emitter petal.mat";
+        var petal = AssetDatabase.LoadAssetAtPath<Material>(flashPath);
+        if (petal == null)
+        {
+            petal = new Material(art.Tracer);
+            AssetDatabase.CreateAsset(petal, flashPath);
+        }
+        petal.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(Art + "Pier04/Emitter petal.png");
+        EditorUtility.SetDirty(petal);
+        flash.GetComponent<ParticleSystemRenderer>().sharedMaterial = petal;
 
         // Flying brass casing ejector at receiver right port
         var ejectPort = NewGroup("Shell Eject Port", rifle, new Vector3(0.028f, 0.020f, 0.095f));

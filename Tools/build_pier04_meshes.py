@@ -16,7 +16,7 @@ SWATCHES = {
     "Chalk": "DCD2B5", "Ceramic": "E7DDCC", "Brick": "AC7865",
     "Blue": "35728A", "Jade": "368075", "Gold": "D9A33B", "Red": "B95136",
     "Deep": "253D4B", "Zinc": "929F9F", "Glass": "567786", "Rubber": "34383C",
-    "Cast": "AEA696", "Amber": "E38335", "Lamp": "E8E3D0", "Room": "576D74",
+    "Cast": "AEA696", "Amber": "E38335", "Lamp": "E8E3D0", "Room": "576D74", "Lunch": "F3D9AA",
     "Sign": "F1E2BC", "Poster": "E2DABD", "Fleet": "F1E2BC",
     "Freight": "F1E2BC", "Shop": "F1E2BC", "Caution": "E2C367", "Soda": "E4E5CA", "Intake": "DDD0A7", "VehicleGlass": "567786", "Market": "F1E2BC", "North": "F1E2BC",
 }
@@ -363,12 +363,14 @@ def barrier():
     section("Precast anti-ram shell with eased corners",
             [[(x,y*s,z) for y,z in profile] for x,s in [(-.997,.90),(-.94,1),(.94,1),(.997,.9)]],
             "Cast",.031)
-    for x in (-.73,.73):
-        panel("Folded impact rail receiver",x,.233,-.327,.252,.315,.093,"Blue",.06)
-        for xx in (-.066,.066):
-            radial("Sunken anchor fastener",(x+xx,-.341,.3),1,[(0,.035),(-.018,.028)],"Zinc",8)
-    graphic("Screen printed impact stripes",[(a,-.18+(b-.70)*.265,b) for a,b in
-            [(-.605,.68),(.605,.68),(.605,.855),(-.605,.855)]],"Caution")
+    # Demountable crash rail follows the sloped shell, with a returned lip and recessed reflectors.
+    rail=[(-.283,.37),(-.326,.41),(-.314,.59),(-.252,.67),(-.203,.66),(-.238,.41)]
+    section("Pressed crash rail", [[(x,y,z) for y,z in rail] for x in (-.95,-.88,.88,.95)],"Jade",.022)
+    for x in (-.74,.74):
+        panel("Buffer strike shoe",x,.48,-.341,.26,.30,.083,"Deep",.075)
+        panel("Flush amber reflector",x,.51,-.348,.179,.061,.032,"Amber",.018)
+    graphic("Fleet safety stripe",[(a,-.157+(b-.76)*.085,b) for a,b in
+            [(-.84,.76),(.84,.76),(.84,.92),(-.84,.92)]],"Caution")
     for x in (-.54,.54):
         tube("Inset hoist loop",[(x-.112,0,.955),(x-.103,0,1.011),(x-.055,0,1.047),
              (x+.054,0,1.047),(x+.103,0,1.011),(x+.111,0,.956)],.015,"Deep",2)
@@ -386,7 +388,7 @@ def timber_awning():
              (x,-.55,2.855),(x,-1.02,2.73)],.031,"Deep",2)
 
 
-def wall(name, xs, zs, windows, map_pos, slot, facing=1):
+def wall(name, xs, zs, windows, map_pos, slot, facing=1, counter_bays=()):
     verts=[]; faces=[]; slots=[]
     def quad(coords, surface):
         n=len(verts)
@@ -403,6 +405,13 @@ def wall(name, xs, zs, windows, map_pos, slot, facing=1):
             quad([(b,low,.19),(b,low,0),(b,high,0),(b,high,.19)],"Chalk")
             quad([(a,low,0),(b,low,0),(b,low,.19),(a,low,.19)],"Chalk")
             quad([(a,high,.19),(b,high,.19),(b,high,0),(a,high,0)],"Chalk")
+            if (a,b,low,high) in counter_bays:
+                for coords in ([(a,low,.19),(a,low,1.13),(a,high,1.13),(a,high,.19)],
+                               [(b,low,1.13),(b,low,.19),(b,high,.19),(b,high,1.13)],
+                               [(a,high,.19),(a,high,1.13),(b,high,1.13),(b,high,.19)]):
+                    quad(coords,"Deep")
+                quad([(a,low,1.13),(b,low,1.13),(b,high,1.13),(a,high,1.13)],"Jade")
+                continue
             quad([(a,low,.2),(b,low,.2),(b,high,.2),(a,high,.2)],"Deep")
             margin=.094
             quad([(a+margin,low+margin,.186),(b-margin,low+margin,.186),
@@ -429,7 +438,31 @@ def office():
     open_intervals={(a,b,c,d) for a,b in bays for c,d in [(4.15,5.43),(5.73,6.96)]}
     open_intervals|={(a,b,.32,2.56) for a,b in bays if a != 3.45}
     wall("Continuous street frontage with deep reveals",xs,zs,open_intervals,
-         lambda x,z,d:(x,d-.12,z),lambda z:"Brick" if z < 3.17 else "Ceramic")
+         lambda x,z,d:(x,d-.12,z),lambda z:"Brick" if z < 3.17 else "Ceramic",
+         counter_bays={(a,b,.32,2.56) for a,b in bays if -3 < a < 2})
+    # Open lunch counter with a rolled sill, tiled back wall and recessed pass shelves.
+    for a,b in ((-2.84,-1.04),(-.78,.79),(1.04,3.13)):
+        cx=(a+b)*.5
+        panel("Tiled counter plinth",cx,.68,.005,b-a, .75,.94,"Ceramic",.018)
+        section("Formed stainless counter lip",[[(x,y,z) for y,z in
+                ((-.26,.98),(-.30,1.03),(-.27,1.09),(.89,1.09),(.89,.98))]
+                for x in (a,b)],"Zinc",.013)
+        panel("Pass shelf",cx,1.80,.33,b-a-.06,.075,.63,"Gold",.012)
+        for offset in (-.26,.24):
+            for stack in range(3 if offset<0 else 2):
+                radial("Stacked glazed service bowl",(cx+offset,.24,1.09+stack*.052),2,
+                       [(0,.101),(.027,.118),(.067,.152),(.078,.153),(.082,.142),(.049,.115)],"Chalk",24)
+        for z in (1.41,1.93):
+            panel("Warm tile joint",cx,z,1.001,b-a,.014,.013,"Zinc",.002,.002)
+    zx=4.81
+    for z in (3.81,4.91):
+        tube("Sign projecting bracket",[(zx,.09,z),(zx,-.85,z)],.048,"Deep",2)
+    polygon("Double-sided porcelain blade",chamfered(1.04,1.51,.12,-.95,4.31),zx-.09,zx+.09,
+            "Jade",axis=0,bevel=.025)
+    for sign in (-1,1):
+        x=zx+sign*.094
+        left,right=(-1.43,-.47) if sign>0 else (-.47,-1.43)
+        graphic("Lunch bell emblem",[(x,left,3.62),(x,right,3.62),(x,right,5.0),(x,left,5.0)],"Lunch")
     for side in (-1,1):
         depths=(-.12,1.06,2.55,2.88,4.41,5.32,6.96,8.18,9.38)
         side_open={(a,b,c,d) for a,b in [(1.06,2.55),(2.88,4.41),(5.32,6.96)]
@@ -462,14 +495,44 @@ def office():
         [(-5.39,-.28,7.233),(5.39,-.28,7.233),(5.39,9.48,7.233),(-5.39,9.48,7.233)],
         [(-5.39,-.28,7.334),(5.39,-.28,7.334),(5.39,9.48,7.334),(-5.39,9.48,7.334)],
         [(-5.20,-.06,7.415),(5.20,-.06,7.415),(5.20,9.30,7.415),(-5.20,9.30,7.415)]],"Chalk",.022)
-    section("Setback works clerestory with hipped cap",[
-        [(-3.84,2.06,7.285),(2.96,2.06,7.285),(2.96,6.89,7.285),(-3.84,6.89,7.285)],
-        [(-3.84,2.06,8.14),(2.96,2.06,8.14),(2.96,6.89,8.14),(-3.84,6.89,8.14)],
-        [(-4.03,1.90,8.22),(3.15,1.90,8.22),(3.15,7.05,8.22),(-4.03,7.05,8.22)],
-        [(-3.15,2.75,8.86),(2.46,2.75,8.86),(2.46,6.32,8.86),(-3.15,6.32,8.86)]],
-        lambda i,j:"Blue" if j>0 else "Ceramic",.024)
-    for x in (-2.84,-1.56,-.28,1.,2.28):
-        panel("Clerestory hopper window",x,7.81,2.034,1.013,.431,.042,"Glass",.07)
+    # North-facing rooflights and a projecting, curved dispatch bay break the flat street wall.
+    for y in (1.38, 4.10):
+        roof = [(y,7.34),(y+.13,8.94),(y+.32,9.06),(y+2.65,7.64),(y+2.68,7.36)]
+        section("Folded northlight roof", [[(x,d,z) for d,z in roof] for x in (-4.77,3.13)],
+                lambda i,j: "Blue" if i != 0 else "Deep", .026)
+        for x in (-3.78,-1.86,.06,1.98):
+            panel("Northlight wired glass",x,8.15,y+.025,1.76,1.07,.085,"Glass",.042)
+    angles = [math.pi * k/24 for k in range(25)]
+    def bow(z, radius):
+        return [(1.80+3.05*math.cos(a),-.11-radius*math.sin(a),z) for a in angles]
+    section("Rolled underside of dispatch bay",[bow(3.62,.77),bow(3.76,1.08),bow(3.89,1.03)],"Jade",.019)
+    section("Bow window strip",[bow(3.89,.99),bow(5.34,.99)],"Glass",.012)
+    section("Cream ceramic coping",[bow(5.34,1.07),bow(5.48,1.12),bow(5.57,1.01)],"Chalk",.022)
+    for a in angles[1::3]:
+        x=1.80+3.05*math.cos(a)
+        y=-.11-1.01*math.sin(a)
+        tube("Curved bay glazing bar",[(x,y,3.89),(x,y,5.37)],.031,"Zinc",2)
+    tube("Continuous glazing transom",bow(4.96,1.01),.027,"Deep",2)
+    # Passenger clock sits proud of the facade and can be read from the pavement.
+    x,y,z=-3.63,-.48,5.72
+    radial("Clock bezel",(x,y,z),1,[(.30,.72),(.16,.87),(-.10,.85),(-.14,.77)],"Jade",48)
+    radial("Porcelain dial",(x,y,z),1,[(-.14,.745),(-.155,.742)],"Chalk",48)
+    for k in range(12):
+        a=TAU*k/12
+        tube("Inlaid hour index",[(x+math.sin(a)*r,y-.172,z+math.cos(a)*r) for r in (.58,.68)],.018,"Deep",2)
+    for label,a in (("12",0),("3",math.pi/2),("6",math.pi),("9",math.pi*1.5)):
+        face=bpy.data.curves.new("Clock enamel numeral","FONT")
+        face.body=label
+        face.align_x=face.align_y="CENTER"
+        face.size=.19
+        face.extrude=.003
+        face.materials.append(material("Deep"))
+        numeral=bpy.data.objects.new("Porcelain dial numeral",face)
+        bpy.context.collection.objects.link(numeral)
+        numeral.location=(x+math.sin(a)*.49,y-.175,z+math.cos(a)*.49)
+        numeral.rotation_euler.x=math.pi/2
+    for a,length,width in ((.84,.54,.029),(-1.00,.37,.042)):
+        tube("Enamel dial hand",[(x,y-.205,z),(x+math.sin(a)*length,y-.205,z+math.cos(a)*length)],width,"Deep",2)
     for x in (3.33,4.05):
         radial("Rolled zinc service exhaust",(x,4.28,0),2,
                [(7.414,.18),(7.54,.18),(7.59,.116),(8.03,.116),(8.055,.187),(8.15,.187)],
@@ -505,9 +568,22 @@ def portal():
         tube("Inspection wiring conduit",path,.023,"Zinc",2)
         graphic("Column safety stripe",[(x+a,-.412,1.68+b) for a,b in
                 [(-.235,-.11),(.235,-.11),(.235,.11),(-.235,.11)]],"Caution")
-    steel_beam("Cross span with recessed web",(-6.30,0,5.65),(6.30,0,5.65),.68,.735,"Blue")
-    for x in (-4.8,-3.87,3.87,4.8):
-        panel("Header maintenance cap",x,5.652,-.392,.239,.32,.068,"Gold",.029)
+    # Two variable-depth chords carry the inspection trolley across the road.
+    stations=(-6.26,-4.65,-3.10,-1.55,0,1.55,3.10,4.65,6.26)
+    def crown(x): return 5.97 + .93*(1-(x/6.26)**2)
+    for y in (-.30,.36):
+        steel_beam("Trolley runway",(-6.26,y,5.53),(6.26,y,5.53),.20,.29,"Blue")
+        for i,(x,nx) in enumerate(zip(stations,stations[1:])):
+            steel_beam("Curved top chord",(x,y,crown(x)),(nx,y,crown(nx)),.20,.20,"Jade")
+            za,zb=(5.55,crown(nx)) if i%2==0 else (crown(x),5.55)
+            steel_beam("Laced inspection truss",(x,y,za),(nx,y,zb),.115,.14,"Blue")
+    for x in stations[1::2]:
+        steel_beam("Top cross tie",(x,-.36,crown(x)),(x,.42,crown(x)),.14,.14,"Zinc")
+    for x in (2.68,3.37):
+        radial("Bridge trolley sheave",(x,-.39,5.57),1,[(0,.18),(-.12,.18),(-.14,.14)],"Deep",20)
+    panel("Service hoist casing",3.02,5.21,-.48,1.06,.55,.69,"Gold",.105)
+    tube("Stowed loop of hoist cable",[(2.95,-.08,4.98),(2.95,-.08,4.64),
+         (3.01,-.08,4.58),(3.08,-.08,4.65),(3.08,-.08,4.98)],.035,"Deep",2)
     panel("Fitted wayfinding plate",-.75,4.88,-.51,5.78,.98,.19,"Deep",.10)
     graphic("Pier 04 directory enamel",[(-3.548,-.523,4.421),(2.05,-.523,4.421),
                                        (2.05,-.523,5.34),(-3.548,-.523,5.34)],"Sign")

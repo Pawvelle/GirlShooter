@@ -102,6 +102,7 @@ public static partial class HarborStage
             alternateFreightPaint = Paint("freight ochre", "#CB8734", .30f);
             Image("Sign", "Pier directory");
             Image("Shop", "Lantern House enamel");
+            Image("Lunch", "Lantern lunch plate");
             Image("Freight", "Kestrel freight plate");
             Image("Fleet", "Tern fleet identity");
             Image("Caution", "Loading hazard ribbon");

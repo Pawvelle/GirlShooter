@@ -32,6 +32,18 @@ public sealed class HarborHound : MonoBehaviour
     bool planted;
     Vector3 turretRest;
     float damageFlash;
+    float responseTime = 1f, impactStrength;
+    Vector3 strike;
+    float twist;
+
+    public void React(Vector3 travel, Vector3 point, bool heavy)
+    {
+        strike = transform.InverseTransformDirection(travel.normalized);
+        Vector3 lever = transform.InverseTransformPoint(point) - chassis.localPosition;
+        twist = Mathf.Clamp(Vector3.Cross(lever, strike).y * 30f,-12f,12f);
+        impactStrength = heavy ? 1f : .54f;
+        responseTime = 0;
+    }
     Color baseTint = Color.white;
     MaterialPropertyBlock tintBlock;
 
@@ -58,7 +70,7 @@ public sealed class HarborHound : MonoBehaviour
         if (telegraphBeam != null) telegraphBeam.enabled = false;
     }
 
-    public bool IsWeakPoint(Vector3 impact) => (impact - optics.position).sqrMagnitude < .125f;
+    public bool IsWeakPoint(Collider surface) => surface.transform.IsChildOf(optics);
 
     public void AlternatePaint()
     {
@@ -95,7 +107,7 @@ public sealed class HarborHound : MonoBehaviour
         if (damageFlash > 0f)
         {
             damageFlash = Mathf.MoveTowards(damageFlash, 0f, dt * 6.5f);
-            ApplyTint(Color.Lerp(baseTint, new Color(1.6f, 0.45f, 0.55f, 1f), damageFlash));
+            ApplyTint(Color.Lerp(baseTint, new Color(1.14f, .90f, .65f, 1f), damageFlash*.48f));
         }
 
         float speed = velocity.magnitude;
@@ -103,11 +115,16 @@ public sealed class HarborHound : MonoBehaviour
         float motion = Mathf.Clamp01(speed / 2.9f);
         bool reset = !planted || (lastOrigin - transform.position).sqrMagnitude > .64f;
         float phaseSpeed = motion > .06f ? Mathf.Lerp(.8f, 2.40f, motion) : 0f;
+        responseTime += dt;
+        float hold = impactStrength > .7f ? .064f : .022f;
+        if (responseTime < hold) phaseSpeed = 0f;
+        float release = Mathf.Max(0,responseTime-hold);
+        float deflection = impactStrength*Mathf.Exp(-release*17f)*Mathf.Cos(release*24f);
         if (phaseSpeed > 0f) cycle = Mathf.Repeat(cycle + dt * phaseSpeed, 1f);
         float height = .706f - (sheltered ? .09f : 0f) + Mathf.Sin(cycle * Mathf.PI * 4f) * .023f * motion;
-        chassis.localPosition = Vector3.up * height;
-        chassis.localRotation = Quaternion.Euler(local.z * 1.4f, 0f,
-            -local.x * 1.55f + Mathf.Sin(cycle * Mathf.PI * 2f) * 2.65f * motion);
+        chassis.localPosition = Vector3.up * (height-.053f*deflection) + strike*(.085f*deflection);
+        chassis.localRotation = Quaternion.Euler(local.z * 1.4f - strike.z*deflection*10f, twist*deflection,
+            -local.x * 1.55f - strike.x*deflection*13f + Mathf.Sin(cycle * Mathf.PI * 2f) * 2.65f * motion);
 
         turret.localPosition = turretRest - Vector3.forward * (.057f * kick);
         turret.rotation = Quaternion.Slerp(turret.rotation, aim * Quaternion.Euler(-kick * 4f, 0f, 0f),

@@ -44,6 +44,8 @@ public sealed class HarborFighter : MonoBehaviour
     public Vector3 Chest => hound != null ? hound.Center : transform.position + Vector3.up * (shoulderHeight - .16f - StanceDrop);
     public Vector3 Eye => hound != null ? hound.Eye : head != null ? head.position + Vector3.up * 0.078f : transform.position + Vector3.up * (headHeight + .03f - StanceDrop);
     public int Health { get; private set; }
+    public int Footfalls { get; private set; }
+    public bool SupportingSole(bool left) => !IsDead && Health > 0 && feetGrounded && trackingSteps && sideStepBlend > .78f && left != leftSwing;
     public int MaxHealth { get; private set; }
     public int Ammo { get; private set; }
     public int Reserve { get; private set; }
@@ -79,7 +81,11 @@ public sealed class HarborFighter : MonoBehaviour
     Vector3 prevLocalVel;
     Vector3 groundMotion;
     bool stabilizeFeet;
-    float sidePhase, sideStepBlend;
+    float sideStepBlend, stepTime, stepDuration;
+    Vector3 leftPlant, rightPlant, liftFrom, landAt;
+    bool trackingSteps, leftSwing;
+    float bodyShift, restWeight, lateralGrace;
+    bool feetGrounded;
     FootPlant leftFoot, rightFoot;
 
     struct FootPlant
@@ -204,6 +210,7 @@ public sealed class HarborFighter : MonoBehaviour
     public void ResetLoadout(int reserve, int health = 100)
     {
         MaxHealth = Health = health;
+        Footfalls = 0;
         Ammo = Capacity;
         Reserve = reserve;
         reloadLeft = 0f;
@@ -215,7 +222,8 @@ public sealed class HarborFighter : MonoBehaviour
         cachedWeaponAim = cachedWeaponRot = transform.rotation;
         prevLocalVel = groundMotion = Vector3.zero;
         leftFoot = rightFoot = default;
-        sidePhase = sideStepBlend = 0f;
+        trackingSteps = false;
+        sideStepBlend = bodyShift = restWeight = lateralGrace = 0f;
         upperLayerWeight = 0.86f;
         deadFade = 1f;
         deadTime = 0f;
@@ -268,10 +276,10 @@ public sealed class HarborFighter : MonoBehaviour
         return Health == 0;
     }
 
-    public bool IsHeadshot(Vector3 impact)
+    public bool IsHeadshot(RaycastHit impact)
     {
-        if (hound != null) return hound.IsWeakPoint(impact);
-        return head != null && impact.y >= head.position.y - .018f;
+        if (hound != null) return hound.IsWeakPoint(impact.collider);
+        return head != null && impact.point.y >= head.position.y - .018f;
     }
 
     public bool StartReload()
@@ -362,8 +370,10 @@ public sealed class HarborFighter : MonoBehaviour
         Vector3 localVelocity = transform.InverseTransformDirection(velocity);
         float normScale = sprint ? 6.6f : 5.4f;
         float fwdParam = localVelocity.z / normScale;
-        float sideParam = localVelocity.x / 3.60f;
+        float sideParam = localVelocity.x / 2.97f;
         groundMotion = velocity;
+        feetGrounded = grounded && !low && !slidingNow;
+        restWeight = Mathf.MoveTowards(restWeight,feetGrounded && velocity.sqrMagnitude < .09f ? 1f : 0f,dt*9f);
         stabilizeFeet = Agent == null && grounded && !low && !slidingNow &&
             Mathf.Abs(localVelocity.x) > 1.15f && Mathf.Abs(localVelocity.x) > Mathf.Abs(localVelocity.z) * .7f;
         if (sprint && !firing && localVelocity.z > 4.2f)
@@ -372,10 +382,14 @@ public sealed class HarborFighter : MonoBehaviour
         float sideDominance = Mathf.InverseLerp(.50f, .94f,
             Mathf.Abs(localVelocity.x) / Mathf.Max(.01f, localVelocity.magnitude));
         float desiredStep = stabilizeFeet ? sideDominance * Mathf.InverseLerp(.65f, 2.4f, localVelocity.magnitude) : 0f;
+        if (desiredStep > .78f) lateralGrace = .105f;
+        else lateralGrace = Mathf.Max(0,lateralGrace-dt);
+        if (feetGrounded && lateralGrace > 0f && Mathf.Abs(localVelocity.z) < .85f)
+            desiredStep = Mathf.Max(desiredStep,sideStepBlend);
         sideStepBlend = Mathf.MoveTowards(sideStepBlend, desiredStep, dt * 8f);
-        sidePhase = Mathf.Repeat(sidePhase + Vector3.Dot(velocity, transform.right) * dt / 1.10f, 1f);
+
         animator.SetFloat(ForwardHash, Mathf.Clamp(fwdParam, -1.2f, 1.45f), 0.065f, dt);
-        animator.SetFloat(SideHash, Mathf.Clamp(sideParam, -1.1f, 1.1f), 0.052f, dt);
+        animator.SetFloat(SideHash, Mathf.Clamp(sideParam, -1.1f, 1.1f)*Mathf.Lerp(1f,.48f,sideStepBlend), 0.052f, dt);
         animator.SetFloat(SpeedHash, localVelocity.magnitude, 0.10f, dt);
         animator.SetFloat(CrouchedHash, low ? 1f : 0f, 0.12f, dt);
         animator.SetFloat(SprintingHash, (sprint && !firing && !slidingNow) ? 1f : 0f, 0.10f, dt);
@@ -647,38 +661,107 @@ public sealed class HarborFighter : MonoBehaviour
 
         bool locomotion = !IsDead && !animator.IsInTransition(0) &&
             animator.GetCurrentAnimatorStateInfo(0).IsName("StandLocomotion");
-        if (locomotion && sideStepBlend > .02f)
+        if (locomotion && (sideStepBlend > .02f || trackingSteps && stepTime < stepDuration))
         {
-            animator.bodyPosition -= Vector3.up * (.042f * sideStepBlend);
-            PlaceSideStep(AvatarIKGoal.LeftFoot, -1f, sidePhase);
-            PlaceSideStep(AvatarIKGoal.RightFoot, 1f, Mathf.Repeat(sidePhase + .5f, 1f));
+            StepAcross();
             leftFoot = rightFoot = default;
             return;
         }
-        StabilizeFoot(AvatarIKGoal.LeftFoot, ref leftFoot, locomotion && stabilizeFeet);
-        StabilizeFoot(AvatarIKGoal.RightFoot, ref rightFoot, locomotion && stabilizeFeet);
+        trackingSteps = false;
+        bodyShift = 0f;
+        // During a forward run retain the source clip's flight and toe-off, then catch the support foot.
+        // A runner loads the hip over the supporting leg, with an extra dip under braking.
+        float run = Mathf.InverseLerp(1.8f, 5.6f, Vector3.Dot(groundMotion,transform.forward));
+        if (locomotion && run > 0f)
+        {
+            float lift = animator.GetIKPosition(AvatarIKGoal.LeftFoot).y - animator.GetIKPosition(AvatarIKGoal.RightFoot).y;
+            float compression = Mathf.Clamp01(-accelPitch / 4.5f);
+            animator.bodyPosition += run * (transform.right*Mathf.Clamp(lift*.24f,-.047f,.047f)
+                + transform.forward*(.035f-compression*.058f) - Vector3.up*(.024f+compression*.042f));
+        }
+        bool support = locomotion && !sliding && !crouched && groundMotion.sqrMagnitude > 1.2f;
+        StabilizeFoot(AvatarIKGoal.LeftFoot, ref leftFoot, support);
+        StabilizeFoot(AvatarIKGoal.RightFoot, ref rightFoot, support);
+        if (locomotion && feetGrounded && restWeight > 0f)
+        {
+            animator.bodyPosition -= Vector3.up*(.041f*restWeight);
+            SetRestFoot(AvatarIKGoal.LeftFoot,true);
+            SetRestFoot(AvatarIKGoal.RightFoot,false);
+        }
     }
 
-    void PlaceSideStep(AvatarIKGoal goal, float side, float phase)
+    void SetRestFoot(AvatarIKGoal goal, bool left)
     {
-        // In stance, foot travel cancels the measured root displacement.
-        const float stance = .43f, cycleDistance = 1.10f;
-        float swing = Mathf.Clamp01((phase - stance) / (1f - stance));
-        float offset = phase < stance ? .5f * stance - phase :
-            stance * (Mathf.SmoothStep(0f, 1f, swing) - .5f);
-        Vector3 root = transform.position;
-        Vector3 step = root + transform.right * (side * .17f + offset * cycleDistance)
-            + transform.forward * (-side * .12f);
-        float ground = root.y;
-        if (Physics.Raycast(step + Vector3.up * .38f, Vector3.down, out var hit,
-            .82f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            ground = hit.point.y;
-        step.y = ground + (side < 0f ? animator.leftFeetBottomHeight : animator.rightFeetBottomHeight)
-            + Mathf.Sin(Mathf.PI * swing) * .118f;
-        animator.SetIKPositionWeight(goal, sideStepBlend);
-        animator.SetIKPosition(goal, step);
-        animator.SetIKRotationWeight(goal, sideStepBlend * .87f);
-        animator.SetIKRotation(goal, transform.rotation * Quaternion.Euler(0f, side * 12f, 0f));
+        Vector3 point = LandingPoint(left,Vector3.zero);
+        animator.SetIKPositionWeight(goal,restWeight);
+        animator.SetIKPosition(goal,point);
+        animator.SetIKRotationWeight(goal,restWeight);
+        animator.SetIKRotation(goal,transform.rotation*Quaternion.Euler(0f,left ? -7f : 7f,0f));
+    }
+
+    Vector3 LandingPoint(bool left, Vector3 advance)
+    {
+        Vector3 sole = transform.TransformPoint(new Vector3(left ? -.165f : .165f, 0, left ? .095f : -.095f)) + advance;
+        if (Physics.Raycast(sole + Vector3.up * .45f, Vector3.down, out var hit, .9f, 1,
+                QueryTriggerInteraction.Ignore)) sole.y = hit.point.y;
+        sole.y += (left ? animator.leftFeetBottomHeight : animator.rightFeetBottomHeight) + .010f;
+        return sole;
+    }
+
+    void StepAcross()
+    {
+        float dt = Time.deltaTime;
+        if (!trackingSteps)
+        {
+            leftPlant = LandingPoint(true, Vector3.zero);
+            rightPlant = LandingPoint(false, Vector3.zero);
+            leftSwing = Vector3.Dot(groundMotion, transform.right) > 0f;
+            stepTime = stepDuration = 0f;
+            trackingSteps = true;
+        }
+        if (stepTime >= stepDuration)
+        {
+            leftSwing = !leftSwing;
+            float pace = Mathf.InverseLerp(.5f, 2.97f, groundMotion.magnitude);
+            stepDuration = Mathf.Lerp(.28f,.195f,pace);
+            liftFrom = leftSwing ? leftPlant : rightPlant;
+            landAt = LandingPoint(leftSwing, groundMotion * (stepDuration * 1.38f));
+            stepTime = 0f;
+        }
+        stepTime = Mathf.Min(stepTime + dt, stepDuration);
+        if (stepTime >= stepDuration && sideStepBlend > .45f) Footfalls++;
+        float t = stepTime / stepDuration;
+        // Adjust a landing during the first half of a turn. Once descending the foot commits to it.
+        bool reversing = Vector3.Dot(groundMotion,landAt-liftFrom) < -.06f;
+        if (t < .56f || reversing && t < .85f)
+            landAt = Vector3.Lerp(landAt, LandingPoint(leftSwing, groundMotion *
+                (stepDuration * (1.38f-t))), 1f - Mathf.Exp(-17f*dt));
+        float lift = 4f*t*(1f-t);
+        Vector3 shoe = Vector3.Lerp(liftFrom,landAt,Mathf.SmoothStep(0,1,t));
+        shoe.y += lift * Mathf.Min(.115f, Vector3.Distance(liftFrom,landAt)*.22f);
+        if (leftSwing) leftPlant = shoe;
+        else rightPlant = shoe;
+        float supportOffset = Vector3.Dot((leftSwing ? rightPlant : leftPlant)-transform.position,transform.right);
+        bodyShift = Mathf.Lerp(bodyShift,Mathf.Clamp(supportOffset,-.09f,.09f)*.70f,1f-Mathf.Exp(-14f*dt));
+        // Bring the pelvis over the weight-bearing ankle when a cut leaves it far outside the hips.
+        Vector3 support = leftSwing ? rightPlant : leftPlant;
+        Vector3 hip = animator.GetBoneTransform(leftSwing ? HumanBodyBones.RightUpperLeg : HumanBodyBones.LeftUpperLeg).position;
+        Vector3 planar = Vector3.ProjectOnPlane(support-hip,Vector3.up);
+        float stretch = Mathf.Clamp01((planar.magnitude-.24f)/.35f);
+        animator.bodyPosition += (transform.right*bodyShift + planar.normalized*(.16f*stretch)
+            - Vector3.up*(.105f-.022f*lift+.076f*stretch))*sideStepBlend;
+        animator.bodyRotation = Quaternion.Slerp(animator.bodyRotation, transform.rotation,
+            .62f*sideStepBlend);
+        SetCombatFoot(AvatarIKGoal.LeftFoot,leftPlant,-1f,leftSwing ? lift : 0f);
+        SetCombatFoot(AvatarIKGoal.RightFoot,rightPlant,1f,leftSwing ? 0f : lift);
+    }
+
+    void SetCombatFoot(AvatarIKGoal goal, Vector3 point, float side, float lift)
+    {
+        animator.SetIKPositionWeight(goal,sideStepBlend);
+        animator.SetIKPosition(goal,point);
+        animator.SetIKRotationWeight(goal,sideStepBlend*.91f);
+        animator.SetIKRotation(goal,transform.rotation*Quaternion.Euler(-9f*lift,side*9f,0));
     }
 
     void StabilizeFoot(AvatarIKGoal goal, ref FootPlant foot, bool applying)
@@ -697,13 +780,24 @@ public sealed class HarborFighter : MonoBehaviour
         if (applying && !foot.Locked && foot.Weight < .08f && foot.Sampled &&
             local.y < .15f && swing.y < .48f && retreat < -.55f)
         {
+            Footfalls++;
             foot.Anchor = point;
             foot.Locked = true;
         }
         foot.Sampled = applying;
         foot.Weight = Mathf.MoveTowards(foot.Weight, foot.Locked ? .86f : 0f, dt * 19f);
-        animator.SetIKPositionWeight(goal, applying ? foot.Weight : 0f);
-        animator.SetIKPosition(goal, new Vector3(foot.Anchor.x, point.y, foot.Anchor.z));
+        float weight = applying ? foot.Weight : 0f;
+        Vector3 target = Vector3.Lerp(point,foot.Anchor,weight);
+        if (applying && feetGrounded && Physics.Raycast(point+Vector3.up*.24f,Vector3.down,
+                out var floor,.68f,1,QueryTriggerInteraction.Ignore))
+        {
+            float height = (goal == AvatarIKGoal.LeftFoot ? animator.leftFeetBottomHeight : animator.rightFeetBottomHeight)+.010f;
+            float clearance = point.y-floor.point.y-height;
+            target.y = floor.point.y+height+Mathf.Max(0f,clearance)*(1f-weight);
+            if (clearance < 0f) weight = 1f;
+        }
+        animator.SetIKPositionWeight(goal,weight);
+        animator.SetIKPosition(goal,target);
     }
 
     public void ShowModel(bool visible)

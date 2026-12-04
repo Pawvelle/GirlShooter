@@ -8,6 +8,7 @@ public sealed partial class ThirdPersonGame
     Texture2D dustShape;
     Vector3 damageFrom;
     float stride, cameraMotion;
+    int lastFootfall;
     bool muzzleBlocked, lastHeadshot, lastKnockdown;
 
     void PrepareFeedback()
@@ -61,12 +62,12 @@ public sealed partial class ThirdPersonGame
 
     void UpdatePlayerFeedback(float dt)
     {
-        float movement = velocity.magnitude;
+        float movement = locomotionVelocity.magnitude;
         cameraMotion = Mathf.MoveTowards(cameraMotion, 0f, dt * .14f);
         if (controller.isGrounded && movement > .8f)
         {
             stride += movement * dt;
-            if (stride >= (sprint ? 1.58f : crouched ? 1.05f : 1.5f))
+            if ((player.Footfalls != lastFootfall && stride > .29f) || stride >= (crouched ? 1.05f : 1.95f))
             {
                 stride = 0f;
                 sound.Step(sprint);
@@ -74,6 +75,7 @@ public sealed partial class ThirdPersonGame
             }
         }
         else stride = 0f;
+        lastFootfall = player.Footfalls;
 
         Vector3 delta = player.Muzzle - player.Chest;
         muzzleBlocked = Physics.Raycast(player.Chest, delta.normalized, delta.magnitude + .05f,
@@ -88,7 +90,7 @@ public sealed partial class ThirdPersonGame
         sound.Injury();
     }
 
-    void ShowImpact(RaycastHit hit, bool body, bool machine)
+    void ShowImpact(RaycastHit hit, bool body, bool machine, bool strong = false)
     {
         var renderer = hit.collider.GetComponent<MeshRenderer>();
         var material = renderer != null ? renderer.sharedMaterial : null;
@@ -98,16 +100,20 @@ public sealed partial class ThirdPersonGame
         Vector3 origin = hit.point + hit.normal * .028f;
         Color pale = stone ? new Color(.68f, .63f, .58f, .45f) : new Color(1f, .95f, .71f);
         Color dark = stone ? new Color(.41f, .39f, .36f, .23f) : new Color(1f, .40f, .17f);
-        int count = stone ? 9 : body ? 5 : 11;
+        int count = stone ? 9 : body ? 5 : strong ? 16 : 7;
+        Vector3 fan = Vector3.Cross(hit.normal, Vector3.up);
+        if (fan.sqrMagnitude < .01f) fan = Vector3.right;
+        fan.Normalize();
         for (int i = 0; i < count; i++)
         {
             particles.Emit(new ParticleSystem.EmitParams
             {
                 position = origin,
-                velocity = (hit.normal * .65f + Random.insideUnitSphere * .74f) *
+                velocity = (hit.normal * .65f + Random.insideUnitSphere * .52f +
+                    (strong ? fan * Random.Range(-1.28f,1.28f) + Vector3.up*.32f : Vector3.zero)) *
                     (stone ? Random.Range(.9f, 3.7f) : Random.Range(2.1f, 8.4f)),
                 startColor = Color.Lerp(dark, pale, Random.value),
-                startSize = stone ? Random.Range(.052f, .13f) : Random.Range(.010f, .029f),
+                startSize = stone ? Random.Range(.052f, .13f) : Random.Range(.016f, strong ? .052f : .031f),
                 startLifetime = stone ? Random.Range(.17f, .35f) : Random.Range(.066f, .19f)
             }, 1);
         }

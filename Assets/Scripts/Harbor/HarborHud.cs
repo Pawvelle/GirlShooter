@@ -429,6 +429,12 @@ public sealed partial class ThirdPersonGame
         Fill(new Rect(x + 8f, y - .9f, 6f, 1.8f), mark);
         Fill(new Rect(x - .9f, y - 14f, 1.8f, 6f), mark);
         Fill(new Rect(x - .9f, y + 8f, 1.8f, 6f), mark);
+        if (lastHeadshot || lastKnockdown)
+        {
+            float spread = 16f + 4f*Mathf.Clamp01(hitFlash*4f);
+            Fill(new Rect(x-spread-4f,y-1.4f,4f,2.8f), mark);
+            Fill(new Rect(x+spread,y-1.4f,4f,2.8f), mark);
+        }
         GUI.matrix = matrix;
     }
 

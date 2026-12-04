@@ -7,7 +7,8 @@ public sealed class HarborSound : MonoBehaviour
     [SerializeField] AudioClip pulse;
     AudioSource ambience, tension, effects;
     AudioClip hit, confirmed, head, signal, alert, steel, cloth, step, injury, blast;
-    float threat;
+    float threat, mixDip;
+    AudioClip lightPlate, heavyPlate;
 
     public void Configure(AudioClip ambientLoop, AudioClip actionLoop)
     {
@@ -28,7 +29,9 @@ public sealed class HarborSound : MonoBehaviour
         alert = Tone("Warning", .55f, 480f, 245f, .62f, .07f);
         steel = Tone("Steel strike", .16f, 1990f, 1040f, .31f, .68f);
         cloth = Tone("Cloth strike", .105f, 130f, 57f, .63f, .28f);
-        step = Tone("Wet step", .15f, 108f, 63f, .42f, .55f);
+        step = SoleContact();
+        lightPlate = PlateContact(false);
+        heavyPlate = PlateContact(true);
         blast = BlastCue();
         injury = Tone("Body impact", .17f, 82f, 40f, .52f, .24f);
     }
@@ -47,7 +50,8 @@ public sealed class HarborSound : MonoBehaviour
     void Update()
     {
         float blend = 1f - Mathf.Exp(-Time.unscaledDeltaTime * 1.8f);
-        tension.volume = Mathf.Lerp(tension.volume, threat * .48f, blend);
+        mixDip = Mathf.MoveTowards(mixDip,0f,Time.unscaledDeltaTime*4.6f);
+        tension.volume = Mathf.Lerp(tension.volume, threat * .42f * (1f-.48f*mixDip), blend);
         ambience.volume = Mathf.Lerp(ambience.volume, Mathf.Lerp(.33f, .22f, threat), blend);
     }
 
@@ -55,15 +59,18 @@ public sealed class HarborSound : MonoBehaviour
     public void Signal(bool urgent) => effects.PlayOneShot(urgent ? alert : signal, urgent ? .49f : .47f);
     public void Alert() => effects.PlayOneShot(alert, .79f);
     public void Confirm(bool critical, bool down) =>
-        effects.PlayOneShot(down ? confirmed : critical ? head : hit, down ? .76f : .58f);
+        effects.PlayOneShot(down ? confirmed : critical ? head : hit, down ? .47f : .28f);
     public void Step(bool running) => effects.PlayOneShot(step, running ? .37f : .25f);
     public void Injury() => effects.PlayOneShot(injury, .64f);
 
-    public void Impact(Vector3 where, bool body)
+    public void Impact(Vector3 where, bool body, bool armor = false, bool strong = false)
     {
         AudioListener listener = Camera.main != null ? Camera.main.GetComponent<AudioListener>() : null;
         float distance = listener == null ? 0f : Vector3.Distance(listener.transform.position, where);
-        effects.PlayOneShot(body ? cloth : steel, Mathf.Lerp(.47f, .045f, Mathf.Clamp01(distance / 37f)));
+        AudioClip clip = armor ? (strong ? heavyPlate : lightPlate) : body ? cloth : steel;
+        float volume = armor ? (strong ? .85f : .63f) : .45f;
+        effects.PlayOneShot(clip, volume/(1f + distance*.046f));
+        if (armor) mixDip = strong ? 1f : .5f;
     }
 
     public void Blast(Vector3 where)
@@ -71,6 +78,45 @@ public sealed class HarborSound : MonoBehaviour
         var listener = Camera.main;
         float distance = listener == null ? 0f : Vector3.Distance(listener.transform.position, where);
         effects.PlayOneShot(blast, .78f / (1f + distance * .068f));
+    }
+
+    static AudioClip SoleContact()
+    {
+        const int rate = 24000;
+        var samples = new float[3600];
+        var rng = new System.Random(782);
+        float sole = 0f;
+        for (int i=0; i<samples.Length; i++)
+        {
+            float t = i/(float)rate;
+            float n = (float)rng.NextDouble()*2f-1f;
+            sole += .19f*(n-sole);
+            float heel = Mathf.Sin(2f*Mathf.PI*(105f*t-130f*t*t))*Mathf.Exp(-43f*t);
+            float scuff = sole * Mathf.Exp(-Mathf.Abs(t-.037f)*50f);
+            samples[i] = (.40f*heel+.56f*scuff)*Mathf.Min(t*1200f,1f);
+        }
+        var clip = AudioClip.Create("Rubber sole on dry quay",samples.Length,1,rate,false);
+        clip.SetData(samples,0);
+        return clip;
+    }
+
+    static AudioClip PlateContact(bool heavy)
+    {
+        const int rate = 24000;
+        var samples = new float[(int)(rate * (heavy ? .27f : .14f))];
+        for (int i=0; i<samples.Length; i++)
+        {
+            float t=i/(float)rate;
+            float angle=2f*Mathf.PI*t;
+            float tap=Mathf.Sin(angle*1823f)*Mathf.Exp(-t*120f);
+            float plate=Mathf.Sin(angle*(heavy ? 316f : 784f))*Mathf.Exp(-t*36f)
+                + .39f*Mathf.Sin(angle*(heavy ? 861f : 1327f))*Mathf.Exp(-t*52f);
+            float shell=heavy ? Mathf.Sin(angle*112f)*Mathf.Exp(-t*18f) : 0f;
+            samples[i]=(.22f*tap+.36f*plate+.29f*shell)*Mathf.Min(t*1800f,1f);
+        }
+        var clip=AudioClip.Create(heavy ? "Chassis break" : "Armor contact",samples.Length,1,rate,false);
+        clip.SetData(samples,0);
+        return clip;
     }
 
     static AudioClip BlastCue()
@@ -119,7 +165,7 @@ public sealed class HarborSound : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach (var clip in new[] { hit, confirmed, head, signal, alert, steel, cloth, step, injury, blast })
+        foreach (var clip in new[] { hit, confirmed, head, signal, alert, steel, cloth, step, injury, blast, lightPlate, heavyPlate })
             if (clip != null) Destroy(clip);
     }
 }

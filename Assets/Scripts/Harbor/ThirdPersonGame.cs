@@ -73,6 +73,11 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     CharacterController controller;
     HarborGrade grade;
     HarborExplosive[] canisters;
+    Vector2 moveInput;
+    bool sprintHeld;
+#if UNITY_EDITOR
+    public System.Func<(Vector2 move, bool sprint, bool aim, bool fire, Vector2 look)> ReplayInput;
+#endif
     Vector3 spawn;
     float spawnYaw;
     Phase phase;
@@ -185,8 +190,16 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         }
 
         GetInput(dt);
-        Move(dt);
-        player.Pose(locomotionVelocity, AimRotation(), crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
+#if UNITY_EDITOR
+        if (ReplayInput != null)
+        {
+            var input = ReplayInput();
+            (moveInput, sprintHeld, aim, firingInput) = (input.move, input.sprint, input.aim, input.fire);
+            yaw = input.look.x;
+            pitch = input.look.y;
+        }
+#endif
+        MoveCharacter(dt, moveInput);
         roundTime += dt;
         shownHealth = Mathf.MoveTowards(shownHealth, player.Health / (float)player.MaxHealth, dt * .35f);
         if (comboCount > 0 && Time.time > comboUntil) comboCount = 0;
@@ -196,6 +209,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         LookCamera(false);
         UpdatePlayerFeedback(dt);
         FirePlayer();
+        player.Pose(locomotionVelocity, AimRotation(), crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
         UpdateBots(dt);
         TickProjectiles(dt);
         if (bots.Count == 0) SetPhase(Phase.Win);
@@ -247,6 +261,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         roundRevealedAt = Time.unscaledTime;
         openingExitAt = -1f;
         cameraMotion = stride = 0f;
+        lastFootfall = 0;
         muzzleBlocked = lastKnockdown = lastHeadshot = false;
         impacts.Clear();
         masonryDust.Clear();
@@ -316,6 +331,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     void GetInput(float dt)
     {
+        moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        sprintHeld = Input.GetKey(KeyCode.LeftShift);
         aim = Input.GetMouseButton(1);
         if (Input.GetKeyDown(KeyCode.V))
         {
@@ -395,9 +412,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     Quaternion AimRotation() => Quaternion.Euler(pitch - recoilPitch, yaw + recoilYaw, 0f);
 
-    void Move(float dt) => MoveCharacter(dt,
-        new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")));
-
     void MoveCharacter(float dt, Vector2 axes)
     {
         controller.height = slideLeft > 0f ? 0.94f : crouched ? 1.24f : 1.70f;
@@ -412,7 +426,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         wasGrounded = grounded;
 
         // Shift + forward triggers sprint; firing smoothly switches to athletic combat run-and-gun!
-        sprint = slideLeft <= 0f && !crouched && !aim && !player.Reloading && Input.GetKey(KeyCode.LeftShift) &&
+        sprint = slideLeft <= 0f && !crouched && !aim && !player.Reloading && sprintHeld &&
             axes.y > 0f;
 
         if (dashLeft > 0f)
@@ -433,14 +447,13 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         {
             float speed = crouched ? 2.15f : aim ? 3.0f : (sprint ? (firingInput ? 5.65f : 6.85f) : 4.95f);
             if (!sprint && !crouched)
-                speed *= Mathf.Lerp(1f, aim ? .82f : .73f, Mathf.Abs(axes.x) / Mathf.Max(1f, axes.magnitude));
+                speed *= Mathf.Lerp(1f, aim ? .74f : .60f, Mathf.Abs(axes.x) / Mathf.Max(1f, axes.magnitude));
             if (grounded)
             {
-                float along = Vector3.Dot(velocity, wish);
-                Vector3 across = velocity - wish * along;
-                across = Vector3.MoveTowards(across, Vector3.zero, dt * 53f);
-                along = Mathf.MoveTowards(along, speed, dt * (along < 0f ? 58f : 33f));
-                velocity = across + wish * along;
+                // Brake across the old support foot before accelerating in the new direction.
+                float acceleration = wish.sqrMagnitude < .001f ? 22f :
+                    Vector3.Dot(velocity,wish) < 0f ? 27f : sprint ? 26f : 19f;
+                velocity = Vector3.MoveTowards(velocity,wish*speed,dt*acceleration);
             }
             else
                 velocity = Vector3.MoveTowards(velocity, wish * speed, dt * 7.5f);
@@ -648,13 +661,14 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         }
 
         var target = hit.collider.GetComponentInParent<HarborFighter>();
+        bool strong = false;
         if (target != null)
         {
             bool friendly = shot.Owner == player;
             if ((target == player) == friendly) return;
             if (target == player && dashLeft > 0f) return; // Evasive dash i-frames!
 
-            bool headshot = target.IsHeadshot(hit.point);
+            bool headshot = target.IsHeadshot(hit);
             int damage = friendly ? Mathf.RoundToInt(Mathf.Lerp(38f, 29f, (shot.Travel - 18f) / 70f)) : 12;
             if (headshot) damage *= 2;
             bool down = target.Damage(damage);
@@ -678,7 +692,12 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
                     SpawnTime = Time.time
                 });
                 var bot = bots.Find(b => b.Fighter == target);
-                if (bot != null) bot.DamagedUntil = Time.time + 3.2f;
+                strong = headshot || down;
+                if (bot != null)
+                {
+                    bot.DamagedUntil = Time.time + 3.2f;
+                    if (bot.Hound != null) bot.Hound.React(shot.Velocity,hit.point,strong);
+                }
                 sound.Confirm(headshot, down);
                 if (down)
                 {
@@ -689,8 +708,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             }
         }
         bool metalTarget = target != null && target.IsMechanical;
-        sound.Impact(hit.point, target != null && !metalTarget);
-        ShowImpact(hit, target != null && !metalTarget, metalTarget);
+        sound.Impact(hit.point, target != null && !metalTarget, metalTarget, strong);
+        ShowImpact(hit, target != null && !metalTarget, metalTarget, strong);
     }
 
     void OnCanisterDetonated(HarborExplosive source, Vector3 center, float radius, int maxDamage)

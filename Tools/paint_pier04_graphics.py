@@ -45,6 +45,25 @@ def factory(d,w,h):
         d.polygon([(x,30),(x+35,30),(x+6,h-30),(x-30,h-30)],fill=GOLD)
 
 
+def lunch_plate(d,w,h):
+    # Three spot colors, a canteen bowl and the stepped silhouette of a quay crane.
+    d.rounded_rectangle((12,12,w-13,h-13),36,fill=PAPER,outline=INK,width=8)
+    d.rounded_rectangle((30,30,w-31,376),22,fill=RED)
+    d.ellipse((80,43,359,324),fill=GOLD)
+    d.polygon([(93,231),(192,231),(192,142),(241,89),(339,89),(339,102),
+               (249,108),(218,147),(218,233),(350,233),(309,287),(145,287)],fill=INK)
+    d.arc((75,155,367,332),0,180,fill=PAPER,width=12)
+    d.line((284,106,284,188),fill=INK,width=4)
+    d.arc((274,175,294,196),0,165,fill=INK,width=5)
+    for x in (135,159):
+        d.arc((x,159,x+18,197),62,227,fill=PAPER,width=7)
+    label(d,(48,345),"K E S T R E L    /    0 4",20,PAPER)
+    label(d,(43,427),"LANTERN",100,INK,True)
+    label(d,(45,511),"MESS HALL",91,INK,True)
+    d.rectangle((30,565,w-30,611),fill=TEAL)
+    label(d,(52,589),"CREW LUNCH   /   11—16",28,PAPER,True)
+
+
 def freight(d,w,h):
     d.rectangle((12,12,w-13,h-13),outline=INK,width=6)
     d.rectangle((22,24,w-25,73),fill=INK)
@@ -131,7 +150,22 @@ def enamel():
     Image.fromarray(np.stack([np.full_like(ao,255),ao,np.full_like(ao,255),gloss],axis=-1)).save(OUT/"Industrial enamel mask.png",optimize=True)
 
 
+def contact_masks():
+    y,x=np.mgrid[-1:1:128j,-1:1:128j]
+    radius=np.hypot(x,y)
+    angle=np.arctan2(y,x)
+    rim=.54+.18*np.cos(angle*5+.6)+.07*np.cos(angle*3-1.1)
+    coverage=np.clip((rim-radius)*13,0,1)
+    core=np.clip(1-radius*2.1,0,1)
+    rgba=np.stack((np.ones_like(x),.59+.41*core,.25+.75*core,coverage),axis=2)
+    Image.fromarray(np.rint(rgba*255).astype("uint8")).save(OUT/"Emitter petal.png")
+    sole=np.clip(1-(x/.59)**2-(y/.96)**2,0,1)**2
+    Image.fromarray((np.dstack((np.ones_like(x),np.ones_like(x),np.ones_like(x),sole))*255).astype("uint8")).save(OUT/"Boot contact.png")
+
+
 if __name__=="__main__":
+    contact_masks()
+    illustration("Lantern lunch plate",(448,640),INK,lunch_plate)
     illustration("Pier directory",(1440,256),PAPER,directory)
     illustration("Lantern House enamel",(2048,128),TEAL,factory)
     illustration("Kestrel freight plate",(560,320),PAPER,freight)
