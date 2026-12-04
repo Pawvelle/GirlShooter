@@ -23,6 +23,18 @@ public static partial class HarborStage
     [MenuItem("GirlShooter/Rebuild Harbor Art")]
     public static void BuildArt() => Build(rebuildCombatAssets: false);
 
+    [MenuItem("GirlShooter/Bake Harbor Daylight")]
+    public static void BakeDaylight()
+    {
+        var scene = EditorSceneManager.OpenScene(ScenePath);
+        var district = scene.GetRootGameObjects().Single(root => root.name == "Harbor District");
+        District.ApplyDaylight(RenderSettings.sun, RenderSettings.skybox);
+        HarborDaylightBake.Bake(district.transform, RenderSettings.sun);
+        EditorSceneManager.MarkSceneDirty(scene);
+        if (!EditorSceneManager.SaveScene(scene)) throw new IOException("Could not save harbor daylight.");
+        AssetDatabase.SaveAssets();
+    }
+
     public static void BuildArtAndLocomotion()
     {
         TacticalAnimationBuilder.BuildAll();
@@ -44,6 +56,7 @@ public static partial class HarborStage
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var stage = new District();
         stage.Build();
+        HarborDaylightBake.Bake(stage.Root, RenderSettings.sun);
         stage.Root.gameObject.AddComponent<HarborSignage>().Configure(Shader.Find("GirlShooter/HarborWorldLettering"));
         var navigation = BakeNavigation(stage.Root);
         var routes = Markers("Patrol routes", stage.Patrols);

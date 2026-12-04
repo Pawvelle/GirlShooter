@@ -41,6 +41,7 @@ public sealed class HarborFighter : MonoBehaviour
     public Vector3 Muzzle => muzzle.position;
     public Vector3 Sight => rifle.TransformPoint(new Vector3(0f, 0.068f, 0.07f));
     public Quaternion RifleRotation => rifle.rotation;
+    public float StandingEyeHeight => headHeight + .055f;
     public Vector3 Chest => hound != null ? hound.Center : transform.position + Vector3.up * (shoulderHeight - .16f - StanceDrop);
     public Vector3 Eye => hound != null ? hound.Eye : head != null ? head.position + Vector3.up * 0.078f : transform.position + Vector3.up * (headHeight + .03f - StanceDrop);
     public int Health { get; private set; }
@@ -81,6 +82,8 @@ public sealed class HarborFighter : MonoBehaviour
     Vector3 prevLocalVel;
     Vector3 groundMotion;
     bool stabilizeFeet;
+    Vector3 supportBias, biasVelocity;
+    float stridePhase;
     float sideStepBlend, stepTime, stepDuration;
     Vector3 leftPlant, rightPlant, liftFrom, landAt;
     bool trackingSteps, leftSwing;
@@ -223,6 +226,8 @@ public sealed class HarborFighter : MonoBehaviour
         prevLocalVel = groundMotion = Vector3.zero;
         leftFoot = rightFoot = default;
         trackingSteps = false;
+        supportBias = biasVelocity = Vector3.zero;
+        stridePhase = 0f;
         sideStepBlend = bodyShift = restWeight = lateralGrace = 0f;
         upperLayerWeight = 0.86f;
         deadFade = 1f;
@@ -429,8 +434,11 @@ public sealed class HarborFighter : MonoBehaviour
         }
 
         kick = Mathf.MoveTowards(kick, 0f, dt * 11f);
-        hitFlash = Mathf.MoveTowards(hitFlash, 0f, dt * 5.5f);
-        ApplyHitFlash(hitFlash);
+        if (hitFlash > 0f)
+        {
+            hitFlash = Mathf.MoveTowards(hitFlash, 0f, dt * 5.5f);
+            ApplyHitFlash(hitFlash);
+        }
         lightTime -= dt;
         if (lightTime <= 0f) muzzleLight.enabled = false;
 
@@ -457,12 +465,12 @@ public sealed class HarborFighter : MonoBehaviour
         strideSide = Mathf.Lerp(strideSide, sideParam, response);
         strideForward = Mathf.Lerp(strideForward, Mathf.Clamp(localVelocity.z / 5.4f, -1f, 1f), response);
 
-        float stride = Time.time * (sprint ? 11.8f : 9.2f);
+        stridePhase = Mathf.Repeat(stridePhase + dt * Mathf.Lerp(6f, 11.8f, Mathf.Clamp01(velocity.magnitude / 6.85f)), 2f * Mathf.PI);
         float looseness = (1f - readyStance * .72f) * (1f - slideStance * 0.7f);
         float moveMag = Mathf.Clamp01(localVelocity.magnitude / 5.5f) * (1f - slideStance);
         gaitOffset = new Vector3(
-            Mathf.Sin(stride) * (strideSide * 0.018f + moveMag * 0.006f),
-            Mathf.Cos(stride * 2f) * moveMag * 0.011f + landDip,
+            Mathf.Sin(stridePhase) * (strideSide * 0.018f + moveMag * 0.006f),
+            Mathf.Cos(stridePhase * 2f) * moveMag * 0.011f + landDip,
             0f) * looseness;
 
         // Subtle figure-8 idle breathing sway
@@ -668,6 +676,7 @@ public sealed class HarborFighter : MonoBehaviour
             return;
         }
         trackingSteps = false;
+        supportBias = biasVelocity = Vector3.zero;
         bodyShift = 0f;
         // During a forward run retain the source clip's flight and toe-off, then catch the support foot.
         // A runner loads the hip over the supporting leg, with an extra dip under braking.
@@ -723,20 +732,22 @@ public sealed class HarborFighter : MonoBehaviour
         {
             leftSwing = !leftSwing;
             float pace = Mathf.InverseLerp(.5f, 2.97f, groundMotion.magnitude);
-            stepDuration = Mathf.Lerp(.28f,.195f,pace);
+            float remainder = Mathf.Max(0f, stepTime - stepDuration);
+            stepDuration = Mathf.Lerp(.28f,.19f,pace);
             liftFrom = leftSwing ? leftPlant : rightPlant;
             landAt = LandingPoint(leftSwing, groundMotion * (stepDuration * 1.38f));
-            stepTime = 0f;
+            stepTime = Mathf.Min(remainder, stepDuration * .5f);
         }
-        stepTime = Mathf.Min(stepTime + dt, stepDuration);
+        stepTime += dt;
         if (stepTime >= stepDuration && sideStepBlend > .45f) Footfalls++;
-        float t = stepTime / stepDuration;
+        float t = Mathf.Clamp01(stepTime / stepDuration);
         // Adjust a landing during the first half of a turn. Once descending the foot commits to it.
         bool reversing = Vector3.Dot(groundMotion,landAt-liftFrom) < -.06f;
         if (t < .56f || reversing && t < .85f)
             landAt = Vector3.Lerp(landAt, LandingPoint(leftSwing, groundMotion *
                 (stepDuration * (1.38f-t))), 1f - Mathf.Exp(-17f*dt));
-        float lift = 4f*t*(1f-t);
+        float lift = Mathf.Sin(Mathf.PI*t);
+        lift *= lift;
         Vector3 shoe = Vector3.Lerp(liftFrom,landAt,Mathf.SmoothStep(0,1,t));
         shoe.y += lift * Mathf.Min(.115f, Vector3.Distance(liftFrom,landAt)*.22f);
         if (leftSwing) leftPlant = shoe;
@@ -748,8 +759,10 @@ public sealed class HarborFighter : MonoBehaviour
         Vector3 hip = animator.GetBoneTransform(leftSwing ? HumanBodyBones.RightUpperLeg : HumanBodyBones.LeftUpperLeg).position;
         Vector3 planar = Vector3.ProjectOnPlane(support-hip,Vector3.up);
         float stretch = Mathf.Clamp01((planar.magnitude-.24f)/.35f);
-        animator.bodyPosition += (transform.right*bodyShift + planar.normalized*(.16f*stretch)
-            - Vector3.up*(.105f-.022f*lift+.076f*stretch))*sideStepBlend;
+        Vector3 targetBias = transform.right * bodyShift + planar.normalized * (.09f * stretch)
+            - Vector3.up * (.108f - .016f * lift + .045f * stretch);
+        supportBias = Vector3.SmoothDamp(supportBias, targetBias, ref biasVelocity, .075f, 2.5f, dt);
+        animator.bodyPosition += supportBias * sideStepBlend;
         animator.bodyRotation = Quaternion.Slerp(animator.bodyRotation, transform.rotation,
             .62f*sideStepBlend);
         SetCombatFoot(AvatarIKGoal.LeftFoot,leftPlant,-1f,leftSwing ? lift : 0f);

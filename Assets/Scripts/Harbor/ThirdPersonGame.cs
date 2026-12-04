@@ -75,6 +75,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     HarborExplosive[] canisters;
     Vector2 moveInput;
     bool sprintHeld;
+    float travelTwist, travelTurnSpeed, cameraEyeHeight;
 #if UNITY_EDITOR
     public System.Func<(Vector2 move, bool sprint, bool aim, bool fire, Vector2 look)> ReplayInput;
 #endif
@@ -122,8 +123,9 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         canisters = FindObjectsByType<HarborExplosive>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         spawn = player.transform.position;
         spawnYaw = player.transform.eulerAngles.y;
+        travelTwist = travelTurnSpeed = 0f;
         yaw = spawnYaw;
-        view.nearClipPlane = 0.025f;
+        view.nearClipPlane = .065f;
         view.fieldOfView = 58f;
         LookCamera(true);
         PrepareFeedback();
@@ -209,7 +211,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         LookCamera(false);
         UpdatePlayerFeedback(dt);
         FirePlayer();
-        player.Pose(locomotionVelocity, AimRotation(), crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
+        var carryRotation = Quaternion.AngleAxis(travelTwist, Vector3.up) * AimRotation();
+        player.Pose(locomotionVelocity, carryRotation, crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f);
         UpdateBots(dt);
         TickProjectiles(dt);
         if (bots.Count == 0) SetPhase(Phase.Win);
@@ -237,6 +240,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         controller.enabled = true;
         player.ResetLoadout(150);
 
+        travelTwist = travelTurnSpeed = 0f;
         yaw = spawnYaw;
         pitch = 0f;
         fall = recoilPitch = recoilYaw = spread = hitFlash = damageFlash = 0f;
@@ -386,7 +390,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             Vector3 local = new Vector3(ix, 0f, iz);
             if (local.sqrMagnitude < 0.01f) local = Vector3.forward;
             local.Normalize();
-            dashDir = player.transform.rotation * local;
+            dashDir = Quaternion.Euler(0f, yaw, 0f) * local;
             player.TriggerDodge(local.x, local.z);
             if (grade != null) grade.PulseDash(1f);
             sound.Step(true);
@@ -416,18 +420,17 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     {
         controller.height = slideLeft > 0f ? 0.94f : crouched ? 1.24f : 1.70f;
         controller.center = Vector3.up * (controller.height * 0.5f);
-        player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-
-        Vector3 wish = player.transform.rotation * Vector3.ClampMagnitude(
+        var inputBasis = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 wish = inputBasis * Vector3.ClampMagnitude(
             new Vector3(axes.x, 0f, axes.y), 1f);
         var grounded = controller.isGrounded;
         if (!wasGrounded && grounded && fall < -3f)
             player.NotifyLand(-fall);
         wasGrounded = grounded;
 
-        // Shift + forward triggers sprint; firing smoothly switches to athletic combat run-and-gun!
+        bool traveling = !aim && !firingInput && !player.Reloading && !crouched && slideLeft <= 0f && dashLeft <= 0f;
         sprint = slideLeft <= 0f && !crouched && !aim && !player.Reloading && sprintHeld &&
-            axes.y > 0f;
+            (axes.y > 0f || traveling && Mathf.Abs(axes.x) > .1f);
 
         if (dashLeft > 0f)
         {
@@ -446,7 +449,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         else
         {
             float speed = crouched ? 2.15f : aim ? 3.0f : (sprint ? (firingInput ? 5.65f : 6.85f) : 4.95f);
-            if (!sprint && !crouched)
+            if (!sprint && !crouched && !traveling)
                 speed *= Mathf.Lerp(1f, aim ? .74f : .60f, Mathf.Abs(axes.x) / Mathf.Max(1f, axes.magnitude));
             if (grounded)
             {
@@ -458,6 +461,14 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             else
                 velocity = Vector3.MoveTowards(velocity, wish * speed, dt * 7.5f);
         }
+
+        // A/D is camera-relative. Turn the body into a free run, or square it to the sight in combat.
+        Vector3 travel = Quaternion.Inverse(inputBasis) * velocity;
+        float targetTwist = traveling && travel.sqrMagnitude > .12f
+            ? Mathf.Atan2(travel.x, Mathf.Max(.04f, travel.z)) * Mathf.Rad2Deg : 0f;
+        travelTwist = Mathf.SmoothDamp(travelTwist, targetTwist, ref travelTurnSpeed,
+            traveling ? .105f : .072f, 820f, dt);
+        player.transform.rotation = Quaternion.Euler(0f, yaw + travelTwist, 0f);
 
         if (grounded && fall < 0f) fall = -2f;
         if (grounded && Input.GetKeyDown(KeyCode.Space))
@@ -492,7 +503,13 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             1f - Mathf.Exp(-10f * dt));
         float dutch = cameraBank - 2.4f * shoulder * slideBlend;
         var rotation = AimRotation() * Quaternion.Euler(0f, 0f, dutch);
-        Vector3 pivot = player.Eye - Vector3.up * (.09f + 0.22f * slideBlend);
+        // Filter stance height relative to the capsule. The camera follows jumps without inheriting head animation.
+        var origin = player.transform.position;
+        float height = dyingTimer >= 0f ? player.Eye.y - origin.y :
+            player.StandingEyeHeight - (crouched ? .40f : 0f) - slideBlend * .61f;
+        cameraEyeHeight = snap ? height : Mathf.Lerp(cameraEyeHeight, height, 1f - Mathf.Exp(-13f * dt));
+        Vector3 eye = origin + Vector3.up * cameraEyeHeight;
+        Vector3 pivot = eye - Vector3.up * .09f;
         float offsetX = Mathf.Lerp(.76f, .58f, sight);
         float deathPull = dyingTimer >= 0f ? Mathf.Clamp01(dyingTimer / 1.2f) * 0.75f : 0f;
         Vector3 offset = rotation * new Vector3(offsetX * shoulder,
@@ -505,10 +522,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         float fov = Mathf.Lerp(57f + 7f * sprintBlend + 6f * dashRatio + 5.5f * slideBlend, 40f, sight);
         float blend = snap ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 23f);
         Vector3 smoothed = Vector3.Lerp(view.transform.position, position, blend);
-        Vector3 pivotToCamera = smoothed - player.Eye;
-        if (Physics.SphereCast(player.Eye, .10f, pivotToCamera.normalized, out var obstruction,
+        Vector3 pivotToCamera = smoothed - eye;
+        if (Physics.SphereCast(eye, .10f, pivotToCamera.normalized, out var obstruction,
                 pivotToCamera.magnitude, EnvironmentMask, QueryTriggerInteraction.Ignore))
-            smoothed = player.Eye + pivotToCamera.normalized * Mathf.Max(.08f, obstruction.distance - .03f);
+            smoothed = eye + pivotToCamera.normalized * Mathf.Max(.08f, obstruction.distance - .03f);
         view.transform.SetPositionAndRotation(smoothed, rotation);
         view.fieldOfView = Mathf.Lerp(view.fieldOfView, fov, blend);
     }
@@ -573,7 +590,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             return;
 
         Vector3 direction = target - origin;
-        if (Vector3.Dot(direction, shooter.RifleRotation * Vector3.forward) < 0.08f)
+        if (!friendly && Vector3.Dot(direction, shooter.RifleRotation * Vector3.forward) < 0.08f)
             direction = shooter.RifleRotation * Vector3.forward * ZeroRange;
         direction = (direction.normalized + Vector3.up * (BulletGravity * ZeroRange / (2f * BulletSpeed * BulletSpeed))).normalized;
         Vector2 jitter = Random.insideUnitCircle * cone;

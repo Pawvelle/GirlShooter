@@ -12,9 +12,10 @@ Shader "GirlShooter/Pier Vehicle Glazing"
         Tags { "RenderType"="Opaque" }
         CGPROGRAM
         #pragma target 3.0
-        #pragma surface Surf Standard fullforwardshadows addshadow
+        #pragma surface Surf Pier fullforwardshadows addshadow
         #pragma shader_feature_local _PIER_INTERIOR
         #include "UnityCG.cginc"
+        #include "HarborDaylight.cginc"
 
         half4 _Color, _SkyTint;
         half _Coating;
@@ -46,16 +47,24 @@ Shader "GirlShooter/Pier Vehicle Glazing"
             float2 pane = saturate(input.uv_MainTex);
             float2 slope = -input.viewDir.xy / max(.06, input.viewDir.z);
             float2 limit = lerp(pane, 1.0 - pane, step(0.0, slope)) / max(.0001, abs(slope));
-            float depth = min(.48, min(limit.x, limit.y));
+            float depth = min(.63, min(limit.x, limit.y));
             float2 hit = saturate(pane + slope * depth);
-            half back = smoothstep(.46, .48, depth);
+            half back = smoothstep(.61, .63, depth);
             half side = step(limit.x, limit.y);
             half3 plaster = lerp(half3(.145,.154,.143), half3(.065,.098,.107), side);
-            half3 rear = lerp(half3(.052,.090,.100), half3(.157,.149,.111),
-                smoothstep(.40,.46, hit.x - hit.y * .49));
-            half dado = smoothstep(.26,.29,hit.y);
-            half3 room = lerp(plaster, rear, back) * lerp(.55, 1.0, dado);
-            half valance = 1.0 - smoothstep(.91,.93,pane.y);
+            // The sill, workbench and shade stay behind the frame as the player passes the window.
+            float bay = floor((unity_ObjectToWorld._m03 + unity_ObjectToWorld._m23) * 1.73);
+            half variation = frac(sin(bay * 37.31) * 193.17);
+            half3 rear = lerp(half3(.054,.083,.094),half3(.16,.15,.124),variation*.78);
+            half3 room = lerp(plaster,rear,back);
+            half bench = 1.0 - smoothstep(.29,.32,hit.y);
+            room *= 1.0 - back * bench * .52;
+            half trim = 1.0-smoothstep(.008,.022,abs(hit.y-.33));
+            room += half3(.05,.037,.021) * trim * back;
+            float hem = lerp(.62,.94,variation);
+            half blind = smoothstep(hem,hem+.018,hit.y);
+            room = lerp(room,half3(.19,.20,.18)*(1.0-.16*smoothstep(.005,.028,hit.y-hem)),blind);
+            half valance = 1.0 - smoothstep(.94,.97,pane.y);
             transmission = lerp(transmission * .62, room, valance) * (1.0-rim*.48);
             #endif
             surface.Albedo = transmission;

@@ -191,14 +191,7 @@ public static partial class HarborStage
 
             var rig = NewGroup("Pier 04 afternoon lighting", Root, Vector3.zero);
             var sun = NightLight(rig, "Sun · afternoon key", Vector3.zero,
-                LightType.Directional, "#FFF0DE", 1.62f, 0f);
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = .94f;
-            sun.shadowBias = .035f;
-            sun.shadowNormalBias = .14f;
-            sun.transform.rotation = Quaternion.Euler(42f, 306f, 0f);
-            RenderSettings.sun = sun;
-
+                LightType.Directional, "#FFF0D8", 1.76f, 0f);
             var apron = NewGroup("Apron surroundings reflection", rig, new Vector3(2.65f, 1.48f, -20.4f))
                 .gameObject.AddComponent<ReflectionProbe>();
             apron.mode = ReflectionProbeMode.Realtime;
@@ -218,21 +211,44 @@ public static partial class HarborStage
                 sky = new Material(Shader.Find("GirlShooter/Pier Afternoon Sky"));
                 AssetDatabase.CreateAsset(sky, path);
             }
-            sky.SetColor("_Zenith", Hex("#397DB5"));
-            sky.SetColor("_Horizon", Hex("#A4D1DE"));
+            ApplyDaylight(sun, sky);
+        }
+
+        public static void ApplyDaylight(Light sun, Material sky)
+        {
+            sun.color = Hex("#FFF0D8");
+            sun.intensity = 1.76f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = .94f;
+            sun.shadowBias = .035f;
+            sun.shadowNormalBias = .14f;
+            sun.transform.rotation = Quaternion.Euler(47f, 39f, 0f);
+            RenderSettings.sun = sun;
+
+            sky.SetTexture("_Weather", AssetDatabase.LoadAssetAtPath<Texture2D>(Pier + "Maritime cumulus.png"));
+            var traffic = AssetDatabase.LoadAssetAtPath<Texture2D>(Pier + "Apron wheel paths.png");
+            foreach (string name in new[] { "Street · asphalt", "Pier04/South apron asphalt", "Pier04/South apron repair", "Port · asphalt repair" })
+            {
+                var road = AssetDatabase.LoadAssetAtPath<Material>(Art + name + ".mat");
+                road.SetTexture("_RoadWear", traffic);
+                road.EnableKeyword("_HARBOR_ROAD");
+                EditorUtility.SetDirty(road);
+            }
+            sky.SetColor("_Zenith", Hex("#357DBD"));
+            sky.SetColor("_Horizon", Hex("#B6D9E8"));
             sky.SetColor("_Cloud", Hex("#F3F1DF"));
             sky.SetVector("_Sun", -sun.transform.forward);
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("#AEC4E3");
-            RenderSettings.ambientEquatorColor = Hex("#8599A6");
-            RenderSettings.ambientGroundColor = Hex("#98836A");
+            RenderSettings.ambientSkyColor = Hex("#B2CFEB");
+            RenderSettings.ambientEquatorColor = Hex("#99AFC2");
+            RenderSettings.ambientGroundColor = Hex("#AD9A80");
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.reflectionIntensity = .56f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Hex("#A3C1CF");
+            RenderSettings.fogColor = Hex("#A0BFCD");
             RenderSettings.fogStartDistance = 29f;
             RenderSettings.fogEndDistance = 174f;
         }

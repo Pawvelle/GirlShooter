@@ -16,6 +16,7 @@ Shader "GirlShooter/Harbor Surface"
         _Metallic ("Exposed metal", Range(0, 1)) = 0
         _Variation ("Surface variation", Range(0, 1)) = 0.20
         _Weathering ("Ground-level weathering", Range(0, 0.3)) = 0
+        [NoScaleOffset] _RoadWear ("Freight traffic and curb dust", 2D) = "black" {}
         _MeshOcclusion ("Vertex baked contact influence", Range(0, 1)) = 0
     }
 
@@ -26,12 +27,15 @@ Shader "GirlShooter/Harbor Surface"
 
         CGPROGRAM
         #pragma target 3.0
-        #pragma surface Surf Standard fullforwardshadows addshadow vertex:Vertex
+        #pragma surface Surf Pier fullforwardshadows addshadow vertex:Vertex
+        #pragma shader_feature_local _HARBOR_ROAD
         #pragma shader_feature_local _HARBOR_NORMAL
         #pragma shader_feature_local _HARBOR_MASK
         #include "UnityStandardUtils.cginc"
+        #include "HarborDaylight.cginc"
 
         sampler2D _MainTex, _BumpMap, _SurfaceMap;
+        sampler2D _RoadWear;
         half4 _Color;
         half _AlbedoStrength, _WorldUVScale, _BumpScale, _OcclusionStrength, _Glossiness, _Metallic, _Variation, _Weathering, _MeshOcclusion;
 
@@ -59,6 +63,12 @@ Shader "GirlShooter/Harbor Surface"
             half groundStain = _Weathering * (1.0 - smoothstep(0.03, 1.5, p.y));
             o.Albedo = _Color.rgb * lerp(1.0, texel, _AlbedoStrength) * (1.0 + variation * 0.23 - groundStain);
             o.Smoothness = saturate(_Glossiness + variation * 0.24);
+            #if defined(_HARBOR_ROAD)
+            half2 wear = tex2D(_RoadWear, p.xz / float2(14,66) + .5).rg;
+            o.Albedo *= 1.0 - wear.r * half3(.30,.27,.23);
+            o.Albedo += wear.g * half3(.032,.021,.011);
+            o.Smoothness += wear.r * .045;
+            #endif
             o.Metallic = _Metallic;
             o.Occlusion = 1.0;
             #if defined(_HARBOR_NORMAL)

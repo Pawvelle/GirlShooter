@@ -11,7 +11,9 @@ using UnityEngine;
 public static class HarborRouteCapture
 {
     const string SessionKey = "Harbor.RouteCapture";
-    const int Rate = 30, Frames = 259;
+    static readonly bool Strafe = Environment.GetEnvironmentVariable("HARBOR_STRAFE_REPLAY") == "1";
+    static int Rate => Strafe ? 60 : 30;
+    static int Frames => Strafe ? 348 : 259;
     const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     static int frame;
     static Vector2 look;
@@ -52,6 +54,15 @@ public static class HarborRouteCapture
     static (Vector2, bool, bool, bool, Vector2) Controls()
     {
         float t = frame / (float)Rate;
+        if (Strafe)
+        {
+            // Same camera heading, spawn and inputs on both revisions.
+            var axes = t < .35f ? Vector2.zero : t < 1.10f ? Vector2.right :
+                t < 2.25f ? Vector2.left : t < 2.97f ? Vector2.right :
+                t < 3.75f ? Vector2.left : t < 4.55f ? Vector2.right :
+                t < 5.22f ? new Vector2(.32f, 1f) : Vector2.zero;
+            return (axes, t >= 2.97f && t < 5.22f, t >= 1.75f && t < 2.97f, false, look);
+        }
         bool engaging = t >= 1.05f && t < 4.8f || t > 7.1f;
         bool burst = t > .48f && t < .60f || t > 1.60f && t < 1.86f ||
             t > 2.34f && t < 2.78f || t > 3.38f && t < 4.36f || t > 7.80f;
@@ -147,7 +158,7 @@ public static class HarborRouteCapture
         using (var pcm = File.Create(Path.Combine(output,"mix.f32")))
         using (var log = new StreamWriter(Path.Combine(output,"round.csv")))
         {
-            log.WriteLine("frame,health,rounds,hits,critical,down,x,z,left_sole_m,right_sole_m");
+            log.WriteLine("frame,health,rounds,hits,critical,down,x,z,left_sole_m,right_sole_m,hips_x,hips_y,hips_z,view_y,facing");
             for (frame = 0; frame < Frames; frame++)
             {
                 yield return end;
@@ -191,7 +202,7 @@ public static class HarborRouteCapture
                 Vector3 pos = hero.transform.position;
                 Vector3 ls = Vector3.up*999f, rs = ls;
                 foreach (var skin in soles) skin.Measure(ref ls,ref rs);
-                log.WriteLine(FormattableString.Invariant($"{frame},{hero.Health},{Field<int>("firedRounds")},{Field<int>("landedRounds")},{Field<bool>("lastHeadshot")},{Field<bool>("lastKnockdown")},{pos.x:F3},{pos.z:F3},{Clearance(ls):F4},{Clearance(rs):F4}"));
+                log.WriteLine(FormattableString.Invariant($"{frame},{hero.Health},{Field<int>("firedRounds")},{Field<int>("landedRounds")},{Field<bool>("lastHeadshot")},{Field<bool>("lastKnockdown")},{pos.x:F3},{pos.z:F3},{Clearance(ls):F4},{Clearance(rs):F4},{rig.bodyPosition.x:F4},{rig.bodyPosition.y:F4},{rig.bodyPosition.z:F4},{view.transform.position.y:F4},{hero.transform.eulerAngles.y:F2}"));
             }
         }
         if (audio) AudioRenderer.Stop();

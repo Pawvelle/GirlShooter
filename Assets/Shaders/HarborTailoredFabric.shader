@@ -16,8 +16,9 @@ Shader "GirlShooter/Tailored Fabric"
         Tags { "RenderType"="Opaque" }
         CGPROGRAM
         #pragma target 3.0
-        #pragma surface Surf Standard fullforwardshadows
+        #pragma surface Surf Pier fullforwardshadows
         #include "UnityStandardUtils.cginc"
+        #include "HarborDaylight.cginc"
 
         sampler2D _MainTex;
         sampler2D _BumpMap;

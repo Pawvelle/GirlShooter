@@ -18,8 +18,9 @@ Shader "GirlShooter/Harbor Avatar Surface"
         Cull [_CullMode]
         CGPROGRAM
         #pragma target 3.0
-        #pragma surface Surf StandardSpecular fullforwardshadows addshadow alphatest:_Cutoff
+        #pragma surface Surf PierSkin fullforwardshadows addshadow alphatest:_Cutoff
         #include "UnityStandardUtils.cginc"
+        #include "HarborDaylight.cginc"
 
         sampler2D _MainTex, _BumpMap;
         fixed4 _Color;
