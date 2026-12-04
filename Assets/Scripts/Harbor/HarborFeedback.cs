@@ -100,7 +100,7 @@ public sealed partial class ThirdPersonGame
         Vector3 origin = hit.point + hit.normal * .028f;
         Color pale = stone ? new Color(.68f, .63f, .58f, .45f) : new Color(1f, .95f, .71f);
         Color dark = stone ? new Color(.41f, .39f, .36f, .23f) : new Color(1f, .40f, .17f);
-        int count = stone ? 9 : body ? 5 : strong ? 16 : 7;
+        int count = stone ? 12 : body ? 7 : strong ? 26 : 12;
         Vector3 fan = Vector3.Cross(hit.normal, Vector3.up);
         if (fan.sqrMagnitude < .01f) fan = Vector3.right;
         fan.Normalize();
@@ -109,12 +109,28 @@ public sealed partial class ThirdPersonGame
             particles.Emit(new ParticleSystem.EmitParams
             {
                 position = origin,
-                velocity = (hit.normal * .65f + Random.insideUnitSphere * .52f +
-                    (strong ? fan * Random.Range(-1.28f,1.28f) + Vector3.up*.32f : Vector3.zero)) *
-                    (stone ? Random.Range(.9f, 3.7f) : Random.Range(2.1f, 8.4f)),
+                velocity = (hit.normal * .75f + Random.insideUnitSphere * .58f +
+                    (strong ? fan * Random.Range(-1.55f, 1.55f) + Vector3.up * .42f : Vector3.zero)) *
+                    (stone ? Random.Range(1.1f, 4.4f) : Random.Range(3.2f, 10.6f)),
                 startColor = Color.Lerp(dark, pale, Random.value),
-                startSize = stone ? Random.Range(.052f, .13f) : Random.Range(.016f, strong ? .052f : .031f),
-                startLifetime = stone ? Random.Range(.17f, .35f) : Random.Range(.066f, .19f)
+                startSize = stone ? Random.Range(.058f, .145f) : Random.Range(.020f, strong ? .058f : .036f),
+                startLifetime = stone ? Random.Range(.19f, .38f) : Random.Range(.075f, .21f)
+            }, 1);
+        }
+    }
+
+    void ShowSkidDust(Vector3 footPos)
+    {
+        if (masonryDust == null) return;
+        for (int i = 0; i < 6; i++)
+        {
+            masonryDust.Emit(new ParticleSystem.EmitParams
+            {
+                position = footPos + Vector3.up * 0.04f + Random.insideUnitSphere * 0.08f,
+                velocity = new Vector3(Random.Range(-0.9f, 0.9f), Random.Range(0.25f, 0.85f), Random.Range(-0.9f, 0.9f)),
+                startColor = new Color(.64f, .62f, .58f, .34f),
+                startSize = Random.Range(.09f, .18f),
+                startLifetime = Random.Range(.22f, .38f)
             }, 1);
         }
     }

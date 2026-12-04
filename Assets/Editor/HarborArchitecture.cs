@@ -368,6 +368,21 @@ public static partial class HarborStage
             var terminal = NewGroup("Ferry works · north landmark", quays, new Vector3(0f,-.30f,43.0f));
             var hall = PierModel(terminal, "Ferry Works Hall", new Vector3(0f, 0f, -3.7f), Quaternion.identity);
             hall.localScale = new Vector3(1.05f, 1.13f, 1.04f);
+
+            // External industrial pipe ribs & roof vents flush along Ferry Works east/west gables (zero colliders)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int bay = -1; bay <= 1; bay++)
+                    Box(terminal, "External steel buttress", new Vector3(side * 5.25f, 2.5f, -3.7f + bay * 3.1f),
+                        new Vector3(0.28f, 4.4f, 0.34f), roofTile);
+                Cylinder(terminal, "Horizontal exhaust manifold", new Vector3(side * 5.42f, 4.35f, -3.7f),
+                    0.42f, 7.6f, metal, Quaternion.Euler(90f, 0f, 0f));
+                DaySign(terminal, "Freight", new Vector3(side * 5.38f, 5.45f, -3.7f),
+                    new Vector2(2.2f, 1.2f), Quaternion.Euler(0f, side > 0 ? -90f : 90f, 0f));
+            }
+            for (int v = -1; v <= 1; v += 2)
+                Cylinder(terminal, "Roof rotary extractor", new Vector3(v * 2.2f, 9.6f, -3.7f),
+                    0.75f, 1.1f, metal, Quaternion.identity);
         }
 
         static Mesh BuildArch()

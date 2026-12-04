@@ -145,38 +145,51 @@ public static class TacticalAnimationBuilder
         return mask;
     }
 
+    [MenuItem("GirlShooter/Rebuild Character Locomotion")]
+    public static void RebuildFromCli() => BuildAll();
+
     public static AnimatorController BuildAll()
     {
         Directory.CreateDirectory(AnimDir);
 
-        // Genuine 60fps Humanoid mocap forward/back/diagonal-angled walk & run + full-leg jump, 1-knee crouch & death
+        // Genuine 60fps Humanoid mocap: direct straight/turn clips for ZZZ free locomotion,
+        // and symmetrical straight-derived angled clips for crisp 8-way combat strafing.
         var idle = LoadMocap("WAIT00");
         var walkF = LoadMocap("WALK00_F");
+        var walkL = LoadMocap("WALK00_L");
+        var walkR = LoadMocap("WALK00_R");
         var walkB = LoadMocap("WALK00_B");
         var runF = LoadMocap("RUN00_F");
-        var walkDiagL = BuildAngledMocapClip("Tactical_Walk_DiagL", LoadMocap("WALK00_L"), -28f);
-        var walkDiagR = BuildAngledMocapClip("Tactical_Walk_DiagR", LoadMocap("WALK00_R"), 28f);
-        var runFwdL = BuildAngledMocapClip("Tactical_Run_FwdL", runF, -34f);
-        var runFwdR = BuildAngledMocapClip("Tactical_Run_FwdR", runF, 34f);
-        var runDiagL = BuildAngledMocapClip("Tactical_Run_DiagL", LoadMocap("RUN00_L"), -28f);
-        var runDiagR = BuildAngledMocapClip("Tactical_Run_DiagR", LoadMocap("RUN00_R"), 28f);
+        var runL = LoadMocap("RUN00_L");
+        var runR = LoadMocap("RUN00_R");
+        var walkDiagL = BuildAngledMocapClip("Tactical_Walk_DiagL", walkF, -42f);
+        var walkDiagR = BuildAngledMocapClip("Tactical_Walk_DiagR", walkF, 42f);
+        var runFwdL = BuildAngledMocapClip("Tactical_Run_FwdL", runF, -32f);
+        var runFwdR = BuildAngledMocapClip("Tactical_Run_FwdR", runF, 32f);
+        var runDiagL = BuildAngledMocapClip("Tactical_Run_DiagL", runF, -42f);
+        var runDiagR = BuildAngledMocapClip("Tactical_Run_DiagR", runF, 42f);
         var backDiagL = BuildAngledMocapClip("Tactical_Back_DiagL", walkB, 30f);
         var backDiagR = BuildAngledMocapClip("Tactical_Back_DiagR", walkB, -30f);
 
-        var jumpRise = BuildJumpPose("Tactical_Jump_Rise", 1);
-        var jumpApex = BuildJumpPose("Tactical_Jump_Apex", 0);
-        var jumpFall = BuildJumpPose("Tactical_Jump_Fall", -1);
+        var jumpRise = BuildZzzJump("Tactical_Jump_Rise", 1);
+        var jumpApex = BuildZzzJump("Tactical_Jump_Apex", 0);
+        var jumpFall = BuildZzzJump("Tactical_Jump_Fall", -1);
+        var jumpLand = BuildJumpLandFromMocap(LoadMocap("JUMP00B"));
+        var runStopClip = BuildRunStop("Tactical_Run_Stop");
+        var turn180Clip = BuildTurn180("Tactical_Turn_180");
         var slideClip = BuildSlide("Tactical_Slide");
         var deathClip = BuildDeath("Tactical_Death");
 
-        // True knee-bent crouch & forward-leaning dodge / landing
+        // True knee-bent crouch idle + real 60fps mocap-derived 8-way crouch walk
         var crouchIdle = BuildCrouchIdle("Tactical_Crouch_Idle");
-        var crouchF = BuildCrouchWalk("Tactical_Crouch_F", 1.0f, 0.0f);
-        var crouchB = BuildCrouchWalk("Tactical_Crouch_B", -1.0f, 0.0f);
-        var crouchL = BuildCrouchWalk("Tactical_Crouch_L", 0.0f, -1.0f);
-        var crouchR = BuildCrouchWalk("Tactical_Crouch_R", 0.0f, 1.0f);
-
-        var jumpLand = BuildLand("Tactical_Jump_Land");
+        var crouchF = BuildCrouchedMocapClip("Tactical_Crouch_F", walkF, 0f);
+        var crouchB = BuildCrouchedMocapClip("Tactical_Crouch_B", walkB, 0f);
+        var crouchL = BuildCrouchedMocapClip("Tactical_Crouch_L", walkF, -44f);
+        var crouchR = BuildCrouchedMocapClip("Tactical_Crouch_R", walkF, 44f);
+        var crouchFwdL = BuildCrouchedMocapClip("Tactical_Crouch_FwdL", walkF, -30f);
+        var crouchFwdR = BuildCrouchedMocapClip("Tactical_Crouch_FwdR", walkF, 30f);
+        var crouchBackL = BuildCrouchedMocapClip("Tactical_Crouch_BackL", walkB, 30f);
+        var crouchBackR = BuildCrouchedMocapClip("Tactical_Crouch_BackR", walkB, -30f);
 
         var dodgeF = BuildDodge("Tactical_Dodge_F", 0f, 1f);
         var dodgeB = BuildDodge("Tactical_Dodge_B", 0f, -1f);
@@ -186,9 +199,9 @@ public static class TacticalAnimationBuilder
         // Layer 1 upper-body tactical torso stabilization (negative Front-Back in Unity Humanoid flexes forward)
         var upperCombat = BuildUpperBodyClip("Tactical_Upper_Combat", 2.0f, -0.14f, -0.10f, -0.05f, 0.02f, 0f);
         var upperSprint = BuildUpperBodyClip("Tactical_Upper_Sprint", 1.4f, -0.22f, -0.15f, -0.07f, 0.08f, -0.06f);
-        var upperCrouch = BuildUpperBodyClip("Tactical_Upper_Crouch", 1.8f, -0.28f, -0.19f, -0.10f, 0.16f, -0.12f);
+        var upperCrouch = BuildUpperBodyClip("Tactical_Upper_Crouch", 1.8f, 0.05f, 0.04f, 0.02f, -0.04f, -0.05f);
         var upperAirborne = BuildUpperBodyClip("Tactical_Upper_Airborne", 1.2f, -0.22f, -0.14f, -0.06f, 0.06f, 0.14f);
-        var upperSlide = BuildUpperBodyClip("Tactical_Upper_Slide", 1.2f, -0.18f, -0.12f, -0.06f, 0.08f, -0.08f);
+        var upperSlide = BuildUpperBodyClip("Tactical_Upper_Slide", 1.2f, 0f, 0f, 0f, 0f, -0.08f);
 
         var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
         if (controller == null)
@@ -205,6 +218,17 @@ public static class TacticalAnimationBuilder
         controller.AddParameter("Side", AnimatorControllerParameterType.Float);
         controller.AddParameter("Forward", AnimatorControllerParameterType.Float);
         controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        controller.AddParameter("FreeMove", AnimatorControllerParameterType.Bool);
+        controller.AddParameter("FreeSpeed", AnimatorControllerParameterType.Float);
+        controller.AddParameter("Turn", AnimatorControllerParameterType.Float);
+        controller.AddParameter(new AnimatorControllerParameter
+        {
+            name = "LocomotionSpeed",
+            type = AnimatorControllerParameterType.Float,
+            defaultFloat = 1f
+        });
+        controller.AddParameter("RunStop", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("Turn180", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("Crouched", AnimatorControllerParameterType.Float);
         controller.AddParameter("Sprinting", AnimatorControllerParameterType.Float);
         controller.AddParameter("Aiming", AnimatorControllerParameterType.Float);
@@ -223,7 +247,7 @@ public static class TacticalAnimationBuilder
         controller.layers = layers;
         var sm = controller.layers[0].stateMachine;
 
-        // 1) Base Layer Stand Locomotion (Idle + 14-point omnidirectional diagonal run/walk)
+        // 1) Base Layer Combat Locomotion (Idle + 13-point omnidirectional diagonal run/walk)
         var standState = sm.AddState("StandLocomotion");
         var standBlend = new BlendTree
         {
@@ -258,7 +282,48 @@ public static class TacticalAnimationBuilder
         standChildren[13].timeScale = 1.22f;  // tactical sprint stride
         standBlend.children = standChildren;
 
-        // 2) Crouch Locomotion
+        // 1b) Base Layer ZZZ Free Locomotion (360-deg directional run/sprint with turn banking)
+        var freeState = sm.AddState("FreeLocomotion");
+        var freeBlend = new BlendTree
+        {
+            name = "Free Locomotion",
+            blendType = BlendTreeType.FreeformCartesian2D,
+            blendParameter = "Turn",
+            blendParameterY = "FreeSpeed",
+            useAutomaticThresholds = false
+        };
+        AssetDatabase.AddObjectToAsset(freeBlend, controller);
+        freeState.motion = freeBlend;
+        freeState.speedParameterActive = true;
+        freeState.speedParameter = "LocomotionSpeed";
+
+        freeBlend.AddChild(idle, Vector2.zero);                                 // 0
+        freeBlend.AddChild(walkL, new Vector2(-1.4f, 0.45f));                   // 1
+        freeBlend.AddChild(walkF, new Vector2(0f, 0.45f));                      // 2
+        freeBlend.AddChild(walkR, new Vector2(1.4f, 0.45f));                    // 3
+        freeBlend.AddChild(runL, new Vector2(-1.4f, 1.0f));                     // 4
+        freeBlend.AddChild(runF, new Vector2(0f, 1.0f));                        // 5
+        freeBlend.AddChild(runR, new Vector2(1.4f, 1.0f));                      // 6
+        freeBlend.AddChild(runL, new Vector2(-1.4f, 1.45f));                    // 7
+        freeBlend.AddChild(runF, new Vector2(0f, 1.45f));                       // 8
+        freeBlend.AddChild(runR, new Vector2(1.4f, 1.45f));                     // 9
+
+        var freeChildren = freeBlend.children;
+        freeChildren[7].timeScale = 1.24f;
+        freeChildren[8].timeScale = 1.24f;
+        freeChildren[9].timeScale = 1.24f;
+        freeBlend.children = freeChildren;
+
+        // 1c) ZZZ Quick-Stop & 180-deg Pivot States
+        var runStopState = sm.AddState("RunStop");
+        runStopState.motion = runStopClip;
+        runStopState.speed = 1.0f;
+
+        var turn180State = sm.AddState("Turn180");
+        turn180State.motion = turn180Clip;
+        turn180State.speed = 1.0f;
+
+        // 2) Crouch Locomotion (8-way mocap-derived crouch walk)
         var crouchState = sm.AddState("CrouchLocomotion");
         var crouchBlend = new BlendTree
         {
@@ -276,13 +341,17 @@ public static class TacticalAnimationBuilder
         crouchBlend.AddChild(crouchB, new Vector2(0f, -0.55f));
         crouchBlend.AddChild(crouchL, new Vector2(-0.55f, 0f));
         crouchBlend.AddChild(crouchR, new Vector2(0.55f, 0f));
+        crouchBlend.AddChild(crouchFwdL, new Vector2(-0.39f, 0.39f));
+        crouchBlend.AddChild(crouchFwdR, new Vector2(0.39f, 0.39f));
+        crouchBlend.AddChild(crouchBackL, new Vector2(-0.39f, -0.39f));
+        crouchBlend.AddChild(crouchBackR, new Vector2(0.39f, -0.39f));
 
         // 3) Tactical Slide State (Low knee-slide with extended lead leg)
         var slideState = sm.AddState("Slide");
         slideState.motion = slideClip;
         slideState.speed = 1.0f;
 
-        // 4) Airborne & Land (3-key 1D BlendTree on VerticalSpeed: full-leg scissor leap -> apex -> landing reach)
+        // 4) Airborne & Land (mocap-sliced JUMP00B rise -> apex -> fall -> landing absorb)
         var airState = sm.AddState("Airborne");
         var airBlend = new BlendTree
         {
@@ -292,9 +361,9 @@ public static class TacticalAnimationBuilder
             useAutomaticThresholds = false
         };
         AssetDatabase.AddObjectToAsset(airBlend, controller);
-        airBlend.AddChild(jumpFall, -3.0f);
+        airBlend.AddChild(jumpFall, -5.5f);
         airBlend.AddChild(jumpApex, 0.0f);
-        airBlend.AddChild(jumpRise, 3.5f);
+        airBlend.AddChild(jumpRise, 4.8f);
         airState.motion = airBlend;
         airState.speed = 1.0f;
 
@@ -325,24 +394,125 @@ public static class TacticalAnimationBuilder
 
         sm.defaultState = standState;
 
-        // Transitions: Stand <-> Crouch (smooth ZZZ-style ease)
-        var toCrouch = standState.AddTransition(crouchState);
-        toCrouch.AddCondition(AnimatorConditionMode.Greater, 0.5f, "Crouched");
-        toCrouch.hasExitTime = false;
-        toCrouch.duration = 0.16f;
+        // Transitions: Combat (StandLocomotion) <-> ZZZ FreeLocomotion
+        var toFree = standState.AddTransition(freeState);
+        toFree.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        toFree.hasExitTime = false;
+        toFree.duration = 0.11f;
+        toFree.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var toCombat = freeState.AddTransition(standState);
+        toCombat.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
+        toCombat.hasExitTime = false;
+        toCombat.duration = 0.09f;
+        toCombat.interruptionSource = TransitionInterruptionSource.Destination;
+
+        // Transitions: FreeLocomotion <-> RunStop (Quick-Stop) & Turn180 (Pivot)
+        var toRunStop = freeState.AddTransition(runStopState);
+        toRunStop.AddCondition(AnimatorConditionMode.If, 0f, "RunStop");
+        toRunStop.hasExitTime = false;
+        toRunStop.duration = 0.06f;
+
+        var runStopResume = runStopState.AddTransition(freeState);
+        runStopResume.AddCondition(AnimatorConditionMode.Greater, 0.15f, "FreeSpeed");
+        runStopResume.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        runStopResume.hasExitTime = false;
+        runStopResume.duration = 0.07f;
+        runStopResume.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var runStopToCombat = runStopState.AddTransition(standState);
+        runStopToCombat.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
+        runStopToCombat.hasExitTime = false;
+        runStopToCombat.duration = 0.07f;
+        runStopToCombat.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var runStopToCrouch = runStopState.AddTransition(crouchState);
+        runStopToCrouch.AddCondition(AnimatorConditionMode.Greater, 0.5f, "Crouched");
+        runStopToCrouch.hasExitTime = false;
+        runStopToCrouch.duration = 0.09f;
+        runStopToCrouch.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var runStopToSlide = runStopState.AddTransition(slideState);
+        runStopToSlide.AddCondition(AnimatorConditionMode.If, 0f, "Sliding");
+        runStopToSlide.hasExitTime = false;
+        runStopToSlide.duration = 0.06f;
+        runStopToSlide.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var runStopToAir = runStopState.AddTransition(airState);
+        runStopToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "Grounded");
+        runStopToAir.hasExitTime = false;
+        runStopToAir.duration = 0.06f;
+        runStopToAir.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var runStopEnd = runStopState.AddTransition(freeState);
+        runStopEnd.hasExitTime = true;
+        runStopEnd.exitTime = 0.85f;
+        runStopEnd.duration = 0.14f;
+        runStopEnd.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var toTurn180 = freeState.AddTransition(turn180State);
+        toTurn180.AddCondition(AnimatorConditionMode.If, 0f, "Turn180");
+        toTurn180.hasExitTime = false;
+        toTurn180.duration = 0.05f;
+
+        var turnToCombat = turn180State.AddTransition(standState);
+        turnToCombat.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
+        turnToCombat.hasExitTime = false;
+        turnToCombat.duration = 0.07f;
+        turnToCombat.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var turnToCrouch = turn180State.AddTransition(crouchState);
+        turnToCrouch.AddCondition(AnimatorConditionMode.Greater, 0.5f, "Crouched");
+        turnToCrouch.hasExitTime = false;
+        turnToCrouch.duration = 0.09f;
+        turnToCrouch.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var turnToSlide = turn180State.AddTransition(slideState);
+        turnToSlide.AddCondition(AnimatorConditionMode.If, 0f, "Sliding");
+        turnToSlide.hasExitTime = false;
+        turnToSlide.duration = 0.06f;
+        turnToSlide.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var turnToAir = turn180State.AddTransition(airState);
+        turnToAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "Grounded");
+        turnToAir.hasExitTime = false;
+        turnToAir.duration = 0.06f;
+        turnToAir.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var turnEnd = turn180State.AddTransition(freeState);
+        turnEnd.hasExitTime = true;
+        turnEnd.exitTime = 0.78f;
+        turnEnd.duration = 0.12f;
+        turnEnd.interruptionSource = TransitionInterruptionSource.Destination;
+
+        // Transitions: Stand/Free <-> Crouch (smooth ZZZ-style ease)
+        foreach (var s in new[] { standState, freeState })
+        {
+            var toCrouch = s.AddTransition(crouchState);
+            toCrouch.AddCondition(AnimatorConditionMode.Greater, 0.5f, "Crouched");
+            toCrouch.hasExitTime = false;
+            toCrouch.duration = 0.15f;
+        }
+
+        var crouchToFree = crouchState.AddTransition(freeState);
+        crouchToFree.AddCondition(AnimatorConditionMode.Less, 0.5f, "Crouched");
+        crouchToFree.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        crouchToFree.hasExitTime = false;
+        crouchToFree.duration = 0.16f;
 
         var toStand = crouchState.AddTransition(standState);
         toStand.AddCondition(AnimatorConditionMode.Less, 0.5f, "Crouched");
+        toStand.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
         toStand.hasExitTime = false;
         toStand.duration = 0.16f;
 
-        // Transitions: Stand/Crouch -> Slide -> Crouch/Stand/Airborne
-        foreach (var s in new[] { standState, crouchState })
+        // Transitions: Stand/Free/Crouch -> Slide -> Crouch/Free/Stand
+        foreach (var s in new[] { standState, freeState, crouchState })
         {
             var toSlide = s.AddTransition(slideState);
             toSlide.AddCondition(AnimatorConditionMode.If, 0f, "Sliding");
             toSlide.hasExitTime = false;
-            toSlide.duration = 0.08f;
+            toSlide.duration = 0.07f;
         }
 
         var slideToCrouch = slideState.AddTransition(crouchState);
@@ -352,15 +522,24 @@ public static class TacticalAnimationBuilder
         slideToCrouch.duration = 0.18f;
         slideToCrouch.interruptionSource = TransitionInterruptionSource.Destination;
 
+        var slideToFree = slideState.AddTransition(freeState);
+        slideToFree.AddCondition(AnimatorConditionMode.IfNot, 0f, "Sliding");
+        slideToFree.AddCondition(AnimatorConditionMode.Less, 0.5f, "Crouched");
+        slideToFree.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        slideToFree.hasExitTime = false;
+        slideToFree.duration = 0.18f;
+        slideToFree.interruptionSource = TransitionInterruptionSource.Destination;
+
         var slideToStand = slideState.AddTransition(standState);
         slideToStand.AddCondition(AnimatorConditionMode.IfNot, 0f, "Sliding");
         slideToStand.AddCondition(AnimatorConditionMode.Less, 0.5f, "Crouched");
+        slideToStand.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
         slideToStand.hasExitTime = false;
         slideToStand.duration = 0.18f;
         slideToStand.interruptionSource = TransitionInterruptionSource.Destination;
 
-        // Stand/Crouch/Slide -> Airborne
-        foreach (var s in new[] { standState, crouchState, slideState })
+        // Stand/Free/Crouch/Slide -> Airborne
+        foreach (var s in new[] { standState, freeState, crouchState, slideState })
         {
             var toAir = s.AddTransition(airState);
             toAir.AddCondition(AnimatorConditionMode.IfNot, 0f, "Grounded");
@@ -373,10 +552,34 @@ public static class TacticalAnimationBuilder
         toLand.hasExitTime = false;
         toLand.duration = 0.06f;
 
+        var landMoveToFree = landState.AddTransition(freeState);
+        landMoveToFree.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        landMoveToFree.AddCondition(AnimatorConditionMode.Greater, 1.3f, "Speed");
+        landMoveToFree.hasExitTime = true;
+        landMoveToFree.exitTime = 0.22f;
+        landMoveToFree.duration = 0.12f;
+        landMoveToFree.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var landMoveToStand = landState.AddTransition(standState);
+        landMoveToStand.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
+        landMoveToStand.AddCondition(AnimatorConditionMode.Greater, 1.3f, "Speed");
+        landMoveToStand.hasExitTime = true;
+        landMoveToStand.exitTime = 0.22f;
+        landMoveToStand.duration = 0.12f;
+        landMoveToStand.interruptionSource = TransitionInterruptionSource.Destination;
+
+        var landToFree = landState.AddTransition(freeState);
+        landToFree.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        landToFree.hasExitTime = true;
+        landToFree.exitTime = 0.56f;
+        landToFree.duration = 0.14f;
+        landToFree.interruptionSource = TransitionInterruptionSource.Destination;
+
         var landToStand = landState.AddTransition(standState);
+        landToStand.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
         landToStand.hasExitTime = true;
-        landToStand.exitTime = 0.68f;
-        landToStand.duration = 0.18f;
+        landToStand.exitTime = 0.56f;
+        landToStand.duration = 0.14f;
         landToStand.interruptionSource = TransitionInterruptionSource.Destination;
 
         // AnyState -> Dodge
@@ -386,7 +589,15 @@ public static class TacticalAnimationBuilder
         anyDodge.hasExitTime = false;
         anyDodge.duration = 0.06f;
 
+        var dodgeToFree = dodgeState.AddTransition(freeState);
+        dodgeToFree.AddCondition(AnimatorConditionMode.If, 0f, "FreeMove");
+        dodgeToFree.hasExitTime = true;
+        dodgeToFree.exitTime = 0.80f;
+        dodgeToFree.duration = 0.16f;
+        dodgeToFree.interruptionSource = TransitionInterruptionSource.Destination;
+
         var dodgeToStand = dodgeState.AddTransition(standState);
+        dodgeToStand.AddCondition(AnimatorConditionMode.IfNot, 0f, "FreeMove");
         dodgeToStand.hasExitTime = true;
         dodgeToStand.exitTime = 0.80f;
         dodgeToStand.duration = 0.16f;
@@ -493,27 +704,26 @@ public static class TacticalAnimationBuilder
         for (int i = 0; i <= 4; i++)
         {
             float t = i / 4f;
-            float breath = Mathf.Sin(t * Mathf.PI * 2f) * 0.01f;
-            // Balanced low tactical slide: lead leg forward & cushioned, rear leg splayed — both boots safely above asphalt
-            b.RootPose(t, new Vector3(0f, 0.68f + breath, 0f), new Vector3(4f, 20f, -4f));
+            float breath = Mathf.Sin(t * Mathf.PI * 2f) * 0.004f;
+            // Clean neutral slide reference clip; world-space leg extension & recline driven smoothly in LateUpdate
+            b.RootPose(t, new Vector3(0f, 0.52f + breath, 0f), new Vector3(0f, 18f, 0f));
 
-            b.Muscle("Spine Front-Back", t, -0.18f);
-            b.Muscle("Chest Front-Back", t, -0.10f);
-            b.Muscle("UpperChest Front-Back", t, -0.05f);
+            b.Muscle("Spine Front-Back", t, 0f);
+            b.Muscle("Chest Front-Back", t, 0f);
+            b.Muscle("UpperChest Front-Back", t, 0f);
             b.Muscle("Spine Twist Left-Right", t, -0.12f);
             b.Muscle("Chest Twist Left-Right", t, -0.12f);
-            b.Muscle("Head Turn Left-Right", t, 0.16f);
+            b.Muscle("Head Turn Left-Right", t, 0.14f);
 
-            b.Muscle("Left Upper Leg Front-Back", t, 1.0f);
-            b.Muscle("Left Upper Leg In-Out", t, 0.16f);
-            b.Muscle("Left Lower Leg Stretch", t, 0.36f);
-            b.Muscle("Left Foot Up-Down", t, 0.22f);
+            b.Muscle("Left Upper Leg Front-Back", t, 0f);
+            b.Muscle("Left Upper Leg In-Out", t, 0.08f);
+            b.Muscle("Left Lower Leg Stretch", t, 0.92f);
+            b.Muscle("Left Foot Up-Down", t, 0f);
 
-            b.Muscle("Right Upper Leg Front-Back", t, 0.48f);
-            b.Muscle("Right Upper Leg In-Out", t, 0.50f);
-            b.Muscle("Right Upper Leg Twist In-Out", t, -0.35f);
-            b.Muscle("Right Lower Leg Stretch", t, -0.40f);
-            b.Muscle("Right Foot Up-Down", t, 0.18f);
+            b.Muscle("Right Upper Leg Front-Back", t, 0f);
+            b.Muscle("Right Upper Leg In-Out", t, 0.08f);
+            b.Muscle("Right Lower Leg Stretch", t, 0.92f);
+            b.Muscle("Right Foot Up-Down", t, 0f);
         }
         return b.Save(AnimDir + name + ".anim");
     }
@@ -597,88 +807,109 @@ public static class TacticalAnimationBuilder
 
     static AnimationClip BuildCrouchIdle(string name)
     {
+        // Clean neutral upright base so HarborFighter.LateUpdate executes exact world-space one-knee kneel kinematics
         var b = new ClipBuilder(name, 2.0f, true);
         for (int i = 0; i <= 4; i++)
         {
             float t = i / 4f;
             float breath = Mathf.Sin(t * Mathf.PI * 2f);
-            // Authentic tactical one-knee crouch with natural forward cover hunch & flat planted front boot
-            b.RootPose(t, new Vector3(0f, 0.562f + 0.004f * breath, 0f), new Vector3(7f, 18f, -3f));
+            b.RootPose(t, new Vector3(0f, 0.85f + 0.003f * breath, 0f), new Vector3(0f, 12f, 0f));
 
-            b.Muscle("Spine Front-Back", t, -0.22f + 0.015f * breath);
-            b.Muscle("Chest Front-Back", t, -0.14f + 0.010f * breath);
-            b.Muscle("UpperChest Front-Back", t, -0.07f);
-            b.Muscle("Spine Twist Left-Right", t, -0.10f);
-            b.Muscle("Chest Twist Left-Right", t, -0.10f);
-            b.Muscle("Neck Nod Down-Up", t, 0.10f);
-            b.Muscle("Head Nod Down-Up", t, 0.10f);
-            b.Muscle("Head Turn Left-Right", t, 0.14f);
+            b.Muscle("Spine Front-Back", t, 0.04f + 0.010f * breath);
+            b.Muscle("Chest Front-Back", t, 0.03f + 0.008f * breath);
+            b.Muscle("UpperChest Front-Back", t, 0.02f);
+            b.Muscle("Spine Twist Left-Right", t, -0.06f);
+            b.Muscle("Chest Twist Left-Right", t, -0.06f);
+            b.Muscle("Neck Nod Down-Up", t, -0.03f);
+            b.Muscle("Head Nod Down-Up", t, -0.03f);
+            b.Muscle("Head Turn Left-Right", t, 0.08f);
 
-            // Front supporting left leg: negative Front-Back drives thigh FORWARD, vertical shin, flat planted sole
-            b.Muscle("Left Upper Leg Front-Back", t, -0.88f);
-            b.Muscle("Left Upper Leg In-Out", t, 0.25f);
-            b.Muscle("Left Upper Leg Twist In-Out", t, 0.08f);
-            b.Muscle("Left Lower Leg Stretch", t, -0.08f);
-            b.Muscle("Left Foot Up-Down", t, -0.18f);
+            b.Muscle("Left Upper Leg Front-Back", t, 0f);
+            b.Muscle("Left Upper Leg In-Out", t, 0.06f);
+            b.Muscle("Left Lower Leg Stretch", t, 1.0f);
+            b.Muscle("Left Foot Up-Down", t, 0f);
 
-            // Rear kneeling right leg: vertical thigh resting right knee cleanly on asphalt, toes planted
-            b.Muscle("Right Upper Leg Front-Back", t, 0.06f);
-            b.Muscle("Right Upper Leg In-Out", t, 0.20f);
-            b.Muscle("Right Upper Leg Twist In-Out", t, -0.08f);
-            b.Muscle("Right Lower Leg Stretch", t, -0.32f);
-            b.Muscle("Right Foot Up-Down", t, 0.42f);
-            b.Muscle("Right Toes Up-Down", t, 0.58f);
+            b.Muscle("Right Upper Leg Front-Back", t, 0f);
+            b.Muscle("Right Upper Leg In-Out", t, 0.06f);
+            b.Muscle("Right Lower Leg Stretch", t, 1.0f);
+            b.Muscle("Right Foot Up-Down", t, 0f);
         }
         return b.Save(AnimDir + name + ".anim");
     }
 
-    static AnimationClip BuildCrouchWalk(string name, float fwd, float side)
+    static AnimationClip BuildRunStop(string name)
     {
-        var b = new ClipBuilder(name, 0.85f, true);
-        int steps = 10;
-        for (int i = 0; i <= steps; i++)
+        var b = new ClipBuilder(name, 0.34f, false);
+        void Key(float t, Vector3 rootT, Vector3 eul, float spineFB, float chestFB, float spineTwist,
+            float lUp, float lLow, float lFoot, float rUp, float rLow, float rFoot)
         {
-            float t = i / (float)steps;
-            float phase = t * Mathf.PI * 2f;
-            float lSin = Mathf.Sin(phase);
-            float lCos = Mathf.Cos(phase);
-            float rSin = Mathf.Sin(phase + Mathf.PI);
-            float rCos = Mathf.Cos(phase + Mathf.PI);
-            float bob = -Mathf.Cos(phase * 2f) * 0.014f;
-
-            b.RootPose(t, new Vector3(-lSin * 0.012f, 0.74f + bob, 0f), new Vector3(6f, 15f + lSin * 3f, 0f));
-            b.Muscle("Spine Front-Back", t, -0.18f);
-            b.Muscle("Chest Front-Back", t, -0.10f);
-            b.Muscle("UpperChest Front-Back", t, -0.05f);
-            b.Muscle("Spine Twist Left-Right", t, -0.08f);
-            b.Muscle("Chest Twist Left-Right", t, -0.10f);
-            b.Muscle("Head Turn Left-Right", t, 0.12f);
-
-            foreach (var (prefix, s, c, sgn) in new[] { ("Left", lSin, lCos, 1f), ("Right", rSin, rCos, -1f) })
-            {
-                b.Muscle(prefix + " Upper Leg Front-Back", t, 0.70f + s * 0.22f * fwd);
-                b.Muscle(prefix + " Upper Leg In-Out", t, 0.20f + s * sgn * 0.16f * side);
-                b.Muscle(prefix + " Lower Leg Stretch", t, Mathf.Clamp(0.25f - Mathf.Max(0f, c) * 0.24f, -0.05f, 0.52f));
-                b.Muscle(prefix + " Foot Up-Down", t, 0.24f + s * 0.08f * fwd);
-            }
+            b.RootPose(t, rootT, eul);
+            b.Muscle("Spine Front-Back", t, spineFB);
+            b.Muscle("Chest Front-Back", t, chestFB);
+            b.Muscle("UpperChest Front-Back", t, chestFB * 0.5f);
+            b.Muscle("Spine Twist Left-Right", t, spineTwist);
+            b.Muscle("Chest Twist Left-Right", t, spineTwist);
+            b.Muscle("Neck Nod Down-Up", t, 0.06f);
+            b.Muscle("Head Nod Down-Up", t, 0.05f);
+            b.Muscle("Left Upper Leg Front-Back", t, lUp);
+            b.Muscle("Left Upper Leg In-Out", t, -0.08f);
+            b.Muscle("Left Lower Leg Stretch", t, lLow);
+            b.Muscle("Left Foot Up-Down", t, lFoot);
+            b.Muscle("Right Upper Leg Front-Back", t, rUp);
+            b.Muscle("Right Upper Leg In-Out", t, -0.08f);
+            b.Muscle("Right Lower Leg Stretch", t, rLow);
+            b.Muscle("Right Foot Up-Down", t, rFoot);
         }
+
+        Key(0.00f, new Vector3(0f, 0.840f, 0f), new Vector3(6f, 6f, 0f), -0.16f, -0.10f, -0.05f, -0.22f, 0.48f, -0.12f, 0.52f, 0.52f, 0.22f);
+        Key(0.35f, new Vector3(0f, 0.760f, 0f), new Vector3(2f, 14f, -3f), -0.06f, -0.04f, -0.10f, -0.30f, 0.36f, -0.18f, 0.56f, 0.34f, 0.24f);
+        Key(0.72f, new Vector3(0f, 0.900f, 0f), new Vector3(3f, 10f, 0f), -0.10f, -0.06f, -0.06f, 0.08f, 0.72f, 0.02f, 0.14f, 0.74f, 0.04f);
+        Key(1.00f, new Vector3(0f, 0.935f, 0f), new Vector3(2f, 8f, 0f), -0.08f, -0.06f, -0.05f, 0.06f, 0.82f, 0.00f, -0.04f, 0.84f, 0.00f);
         return b.Save(AnimDir + name + ".anim");
     }
 
-    static AnimationClip BuildJumpPose(string name, int phaseMode)
+    static AnimationClip BuildTurn180(string name)
     {
-        // phaseMode: 1 = Rise (kinetic full-leg scissor leap), 0 = Apex, -1 = Fall
-        var b = new ClipBuilder(name, 0.72f, true);
+        var b = new ClipBuilder(name, 0.26f, false);
+        void Key(float t, Vector3 rootT, Vector3 eul, float spineFB, float chestFB,
+            float lUp, float lLow, float lFoot, float rUp, float rLow, float rFoot)
+        {
+            b.RootPose(t, rootT, eul);
+            b.Muscle("Spine Front-Back", t, spineFB);
+            b.Muscle("Chest Front-Back", t, chestFB);
+            b.Muscle("UpperChest Front-Back", t, chestFB * 0.5f);
+            b.Muscle("Neck Nod Down-Up", t, 0.08f);
+            b.Muscle("Head Nod Down-Up", t, 0.06f);
+            b.Muscle("Left Upper Leg Front-Back", t, lUp);
+            b.Muscle("Left Upper Leg In-Out", t, -0.09f);
+            b.Muscle("Left Lower Leg Stretch", t, lLow);
+            b.Muscle("Left Foot Up-Down", t, lFoot);
+            b.Muscle("Right Upper Leg Front-Back", t, rUp);
+            b.Muscle("Right Upper Leg In-Out", t, -0.09f);
+            b.Muscle("Right Lower Leg Stretch", t, rLow);
+            b.Muscle("Right Foot Up-Down", t, rFoot);
+        }
+
+        Key(0.00f, new Vector3(0f, 0.820f, 0f), new Vector3(6f, 8f, 0f), -0.18f, -0.11f, -0.14f, 0.42f, -0.08f, 0.48f, 0.36f, 0.18f);
+        Key(0.45f, new Vector3(0f, 0.780f, 0f), new Vector3(9f, 12f, -4f), -0.22f, -0.14f, 0.34f, 0.30f, 0.14f, 0.28f, 0.34f, 0.10f);
+        Key(1.00f, new Vector3(0f, 0.890f, 0f), new Vector3(8f, 0f, 0f), -0.20f, -0.12f, 0.62f, 0.38f, 0.10f, -0.32f, 0.64f, -0.24f);
+        return b.Save(AnimDir + name + ".anim");
+    }
+
+    static AnimationClip BuildZzzJump(string name, int phaseMode)
+    {
+        var b = new ClipBuilder(name, 0.60f, phaseMode == 0);
         for (int i = 0; i <= 4; i++)
         {
             float t = i / 4f;
-            float wave = Mathf.Sin(t * Mathf.PI * 2f) * 0.014f;
-            float ry = phaseMode > 0 ? 0.96f : (phaseMode == 0 ? 0.94f : 0.93f);
-            float pitch = phaseMode > 0 ? 5f : (phaseMode == 0 ? 4f : 6f);
+            float wave = Mathf.Sin(t * Mathf.PI * 2f) * 0.010f;
+            float ry = phaseMode > 0 ? 0.94f : (phaseMode == 0 ? 0.93f : 0.92f);
+            float pitch = phaseMode > 0 ? 5f : (phaseMode == 0 ? 4f : 5f);
+            float yaw = phaseMode > 0 ? 12f : (phaseMode == 0 ? 10f : 8f);
             float roll = phaseMode > 0 ? -3f : 0f;
-            b.RootPose(t, new Vector3(0f, ry + wave, 0f), new Vector3(pitch, 14f, roll));
+            b.RootPose(t, new Vector3(0f, ry + wave, 0f), new Vector3(pitch, yaw, roll));
 
-            b.Muscle("Spine Front-Back", t, phaseMode > 0 ? -0.18f : (phaseMode == 0 ? -0.16f : -0.16f));
+            b.Muscle("Spine Front-Back", t, -0.16f);
             b.Muscle("Chest Front-Back", t, -0.10f);
             b.Muscle("UpperChest Front-Back", t, -0.05f);
             b.Muscle("Spine Twist Left-Right", t, -0.06f);
@@ -687,45 +918,303 @@ public static class TacticalAnimationBuilder
 
             if (phaseMode > 0)
             {
-                // Explosive full-leg ZZZ leap: forward high knee drive (negative Upper Leg) + extended rear push-off (positive)
-                b.Muscle("Right Upper Leg Front-Back", t, -0.60f - wave);
-                b.Muscle("Right Upper Leg In-Out", t, 0.16f);
-                b.Muscle("Right Lower Leg Stretch", t, 0.28f);
-                b.Muscle("Right Foot Up-Down", t, -0.20f);
+                // ZZZ asymmetric scissor leap: high forward right knee drive (+0.76), trailing left push-off (-0.34)
+                b.Muscle("Right Upper Leg Front-Back", t, 0.76f);
+                b.Muscle("Right Upper Leg In-Out", t, -0.08f);
+                b.Muscle("Right Lower Leg Stretch", t, 0.06f);
+                b.Muscle("Right Foot Up-Down", t, -0.18f);
 
-                b.Muscle("Left Upper Leg Front-Back", t, 0.48f + wave);
-                b.Muscle("Left Upper Leg In-Out", t, 0.14f);
-                b.Muscle("Left Lower Leg Stretch", t, 0.34f);
-                b.Muscle("Left Foot Up-Down", t, -0.36f);
+                b.Muscle("Left Upper Leg Front-Back", t, -0.34f);
+                b.Muscle("Left Upper Leg In-Out", t, -0.08f);
+                b.Muscle("Left Lower Leg Stretch", t, 0.62f);
+                b.Muscle("Left Foot Up-Down", t, -0.38f);
             }
             else if (phaseMode == 0)
             {
-                // Mid-air hang-time gathering both legs dynamically
-                b.Muscle("Right Upper Leg Front-Back", t, -0.42f - wave);
-                b.Muscle("Right Upper Leg In-Out", t, 0.16f);
-                b.Muscle("Right Lower Leg Stretch", t, 0.24f);
-                b.Muscle("Right Foot Up-Down", t, 0.04f);
+                b.Muscle("Right Upper Leg Front-Back", t, 0.54f - wave);
+                b.Muscle("Right Upper Leg In-Out", t, -0.08f);
+                b.Muscle("Right Lower Leg Stretch", t, 0.16f);
+                b.Muscle("Right Foot Up-Down", t, -0.08f);
 
-                b.Muscle("Left Upper Leg Front-Back", t, 0.16f + wave);
-                b.Muscle("Left Upper Leg In-Out", t, 0.16f);
-                b.Muscle("Left Lower Leg Stretch", t, 0.34f);
-                b.Muscle("Left Foot Up-Down", t, -0.08f);
+                b.Muscle("Left Upper Leg Front-Back", t, 0.08f + wave);
+                b.Muscle("Left Upper Leg In-Out", t, -0.08f);
+                b.Muscle("Left Lower Leg Stretch", t, 0.22f);
+                b.Muscle("Left Foot Up-Down", t, -0.16f);
             }
             else
             {
-                // Descent reaching down to absorb impact across entire legs
-                b.Muscle("Right Upper Leg Front-Back", t, -0.34f);
-                b.Muscle("Right Upper Leg In-Out", t, 0.18f);
-                b.Muscle("Right Lower Leg Stretch", t, 0.56f);
-                b.Muscle("Right Foot Up-Down", t, 0.16f);
+                b.Muscle("Right Upper Leg Front-Back", t, 0.34f);
+                b.Muscle("Right Upper Leg In-Out", t, -0.08f);
+                b.Muscle("Right Lower Leg Stretch", t, 0.58f);
+                b.Muscle("Right Foot Up-Down", t, 0.10f);
 
-                b.Muscle("Left Upper Leg Front-Back", t, -0.14f);
-                b.Muscle("Left Upper Leg In-Out", t, 0.18f);
-                b.Muscle("Left Lower Leg Stretch", t, 0.66f);
-                b.Muscle("Left Foot Up-Down", t, 0.16f);
+                b.Muscle("Left Upper Leg Front-Back", t, 0.12f);
+                b.Muscle("Left Upper Leg In-Out", t, -0.08f);
+                b.Muscle("Left Lower Leg Stretch", t, 0.64f);
+                b.Muscle("Left Foot Up-Down", t, 0.06f);
             }
         }
         return b.Save(AnimDir + name + ".anim");
+    }
+
+    static AnimationClip BuildCrouchedMocapClip(string name, AnimationClip source, float yawDeg)
+    {
+        var clip = new AnimationClip { name = name, frameRate = source.frameRate > 0f ? source.frameRate : 60f };
+        var bindings = AnimationUtility.GetCurveBindings(source);
+        AnimationCurve qx = null, qy = null, qz = null, qw = null;
+        AnimationCurve tx = null, ty = null, tz = null;
+
+        float MapCrouchMuscle(string prop, float v)
+        {
+            switch (prop)
+            {
+                case "Left Upper Leg Front-Back":
+                case "Right Upper Leg Front-Back":
+                    return Mathf.Clamp(v * 0.80f + 0.42f, 0.05f, 1.25f);
+                case "Left Upper Leg In-Out":
+                case "Right Upper Leg In-Out":
+                    return Mathf.Clamp(v + 0.18f, 0.10f, 0.45f);
+                case "Left Lower Leg Stretch":
+                case "Right Lower Leg Stretch":
+                    return Mathf.Clamp(v * 0.55f + 0.18f, -0.15f, 0.65f);
+                case "Left Foot Up-Down":
+                case "Right Foot Up-Down":
+                    return Mathf.Clamp(v + 0.16f, -0.35f, 0.60f);
+                case "Spine Front-Back":
+                    return Mathf.Clamp(v + 0.14f, -1f, 1f);
+                case "Chest Front-Back":
+                    return Mathf.Clamp(v + 0.10f, -1f, 1f);
+                default:
+                    return v;
+            }
+        }
+
+        foreach (var bnd in bindings)
+        {
+            var curve = AnimationUtility.GetEditorCurve(source, bnd);
+            if (curve == null) continue;
+            if (bnd.path == string.Empty && bnd.type == typeof(Animator))
+            {
+                switch (bnd.propertyName)
+                {
+                    case "RootQ.x": qx = curve; continue;
+                    case "RootQ.y": qy = curve; continue;
+                    case "RootQ.z": qz = curve; continue;
+                    case "RootQ.w": qw = curve; continue;
+                    case "RootT.x": tx = curve; continue;
+                    case "RootT.y": ty = curve; continue;
+                    case "RootT.z": tz = curve; continue;
+                }
+                if (bnd.propertyName.EndsWith("Leg Front-Back", StringComparison.Ordinal) ||
+                    bnd.propertyName.EndsWith("Leg In-Out", StringComparison.Ordinal) ||
+                    bnd.propertyName.EndsWith("Lower Leg Stretch", StringComparison.Ordinal) ||
+                    bnd.propertyName.EndsWith("Foot Up-Down", StringComparison.Ordinal) ||
+                    bnd.propertyName == "Spine Front-Back" ||
+                    bnd.propertyName == "Chest Front-Back")
+                {
+                    var shifted = new AnimationCurve();
+                    for (int k = 0; k < curve.length; k++)
+                    {
+                        var key = curve.keys[k];
+                        key.value = MapCrouchMuscle(bnd.propertyName, key.value);
+                        shifted.AddKey(key);
+                    }
+                    clip.SetCurve(bnd.path, bnd.type, bnd.propertyName, shifted);
+                    continue;
+                }
+            }
+            clip.SetCurve(bnd.path, bnd.type, bnd.propertyName, curve);
+        }
+
+        if (qx == null || qy == null || qz == null || qw == null)
+            throw new InvalidOperationException("Source mocap clip lacks RootQ curves: " + source.name);
+
+        Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
+        float len = source.length > 0.01f ? source.length : 1f;
+        int samples = Mathf.Clamp(Mathf.RoundToInt(len * clip.frameRate), 24, 90);
+        var rqx = new AnimationCurve();
+        var rqy = new AnimationCurve();
+        var rqz = new AnimationCurve();
+        var rqw = new AnimationCurve();
+        var rtx = tx != null ? new AnimationCurve() : null;
+        var rty = ty != null ? new AnimationCurve() : null;
+        var rtz = tz != null ? new AnimationCurve() : null;
+        Quaternion prevQ = Quaternion.identity;
+
+        for (int i = 0; i <= samples; i++)
+        {
+            float t = (i / (float)samples) * len;
+            Quaternion q = new Quaternion(qx.Evaluate(t), qy.Evaluate(t), qz.Evaluate(t), qw.Evaluate(t)).normalized;
+            q = yawRot * q;
+            if (i > 0 && Quaternion.Dot(q, prevQ) < 0f)
+                q = new Quaternion(-q.x, -q.y, -q.z, -q.w);
+            prevQ = q;
+            rqx.AddKey(t, q.x);
+            rqy.AddKey(t, q.y);
+            rqz.AddKey(t, q.z);
+            rqw.AddKey(t, q.w);
+
+            if (rtx != null && rtz != null)
+            {
+                Vector3 v = yawRot * new Vector3(tx.Evaluate(t), 0f, tz.Evaluate(t));
+                rtx.AddKey(t, v.x);
+                rtz.AddKey(t, v.z);
+            }
+            if (rty != null)
+                rty.AddKey(t, ty.Evaluate(t) - 0.17f);
+        }
+
+        void SmoothSet(string prop, AnimationCurve c)
+        {
+            for (int k = 0; k < c.length; k++)
+            {
+                AnimationUtility.SetKeyLeftTangentMode(c, k, AnimationUtility.TangentMode.ClampedAuto);
+                AnimationUtility.SetKeyRightTangentMode(c, k, AnimationUtility.TangentMode.ClampedAuto);
+            }
+            clip.SetCurve(string.Empty, typeof(Animator), prop, c);
+        }
+        SmoothSet("RootQ.x", rqx);
+        SmoothSet("RootQ.y", rqy);
+        SmoothSet("RootQ.z", rqz);
+        SmoothSet("RootQ.w", rqw);
+        if (rtx != null) SmoothSet("RootT.x", rtx);
+        if (rty != null) SmoothSet("RootT.y", rty);
+        if (rtz != null) SmoothSet("RootT.z", rtz);
+
+        var srcSettings = AnimationUtility.GetAnimationClipSettings(source);
+        var dstSettings = AnimationUtility.GetAnimationClipSettings(clip);
+        dstSettings.loopTime = true;
+        dstSettings.loopBlend = true;
+        dstSettings.keepOriginalOrientation = srcSettings.keepOriginalOrientation;
+        dstSettings.keepOriginalPositionY = true;
+        dstSettings.keepOriginalPositionXZ = true;
+        dstSettings.heightFromFeet = srcSettings.heightFromFeet;
+        dstSettings.level = srcSettings.level;
+        AnimationUtility.SetAnimationClipSettings(clip, dstSettings);
+
+        return SaveOrUpdateClip(clip, AnimDir + name + ".anim");
+    }
+
+    static AnimationClip BuildJumpLandFromMocap(AnimationClip source)
+    {
+        float len = Mathf.Max(0.2f, source.length);
+        var bindings = AnimationUtility.GetCurveBindings(source);
+        AnimationCurve rootY = null;
+        foreach (var bnd in bindings)
+        {
+            if (bnd.path == string.Empty && bnd.type == typeof(Animator) && bnd.propertyName == "RootT.y")
+            {
+                rootY = AnimationUtility.GetEditorCurve(source, bnd);
+                break;
+            }
+        }
+
+        float baseY = rootY != null ? rootY.Evaluate(0f) : 0.92f;
+        float maxY = baseY;
+        float tApex = len * 0.48f;
+        if (rootY != null)
+        {
+            const int probeSteps = 120;
+            for (int i = 0; i <= probeSteps; i++)
+            {
+                float t = (i / (float)probeSteps) * len;
+                float y = rootY.Evaluate(t);
+                if (y > maxY) { maxY = y; tApex = t; }
+            }
+            baseY = Mathf.Min(rootY.Evaluate(0f), rootY.Evaluate(len));
+        }
+
+        float tLift = len * 0.22f;
+        float tTouch = len * 0.72f;
+        if (rootY != null && maxY - baseY >= 0.15f)
+        {
+            const int probeSteps = 120;
+            bool foundLift = false, foundTouch = false;
+            for (int i = 0; i <= probeSteps; i++)
+            {
+                float t = (i / (float)probeSteps) * len;
+                float y = rootY.Evaluate(t);
+                if (!foundLift && y > baseY + 0.08f) { tLift = t; foundLift = true; }
+                if (t > tApex && !foundTouch && y < baseY + 0.08f) { tTouch = t; foundTouch = true; }
+            }
+        }
+        tLift = Mathf.Clamp(tLift, 0.02f, tApex - 0.05f);
+        tTouch = Mathf.Clamp(tTouch, tApex + 0.05f, len - 0.08f);
+        Debug.Log($"[TacticalAnimationBuilder] JUMP00B len={len:F3}s baseY={baseY:F3} maxY={maxY:F3} tLift={tLift:F3}s tApex={tApex:F3}s tTouch={tTouch:F3}s");
+
+        AnimationClip Slice(string clipName, float start, float end, bool loop, float? fixedRootY)
+        {
+            float sliceLen = Mathf.Max(0.08f, end - start);
+            float fps = source.frameRate > 0f ? source.frameRate : 60f;
+            var clip = new AnimationClip { name = clipName, frameRate = fps };
+            int steps = Mathf.Clamp(Mathf.RoundToInt(sliceLen * fps), 8, 60);
+
+            foreach (var bnd in bindings)
+            {
+                var srcCurve = AnimationUtility.GetEditorCurve(source, bnd);
+                if (srcCurve == null) continue;
+                if (bnd.path == string.Empty && bnd.type == typeof(Animator) && (bnd.propertyName == "RootT.x" || bnd.propertyName == "RootT.z"))
+                    continue;
+
+                var dstCurve = new AnimationCurve();
+                for (int i = 0; i <= steps; i++)
+                {
+                    float u = i / (float)steps;
+                    float srcT = Mathf.Lerp(start, end, u);
+                    float dstT = u * sliceLen;
+                    float val = srcCurve.Evaluate(srcT);
+                    if (bnd.path == string.Empty && bnd.type == typeof(Animator) && bnd.propertyName == "RootT.y")
+                        val = fixedRootY.HasValue ? fixedRootY.Value : (0.91f + (val - baseY));
+                    dstCurve.AddKey(dstT, val);
+                }
+                if (loop && dstCurve.length >= 2)
+                {
+                    var last = dstCurve.keys[dstCurve.length - 1];
+                    last.value = dstCurve.keys[0].value;
+                    dstCurve.MoveKey(dstCurve.length - 1, last);
+                }
+                for (int k = 0; k < dstCurve.length; k++)
+                {
+                    AnimationUtility.SetKeyLeftTangentMode(dstCurve, k, AnimationUtility.TangentMode.ClampedAuto);
+                    AnimationUtility.SetKeyRightTangentMode(dstCurve, k, AnimationUtility.TangentMode.ClampedAuto);
+                }
+                clip.SetCurve(bnd.path, bnd.type, bnd.propertyName, dstCurve);
+            }
+
+            var zeroX = AnimationCurve.Constant(0f, sliceLen, 0f);
+            var zeroZ = AnimationCurve.Constant(0f, sliceLen, 0f);
+            clip.SetCurve(string.Empty, typeof(Animator), "RootT.x", zeroX);
+            clip.SetCurve(string.Empty, typeof(Animator), "RootT.z", zeroZ);
+
+            var srcSettings = AnimationUtility.GetAnimationClipSettings(source);
+            var dstSettings = AnimationUtility.GetAnimationClipSettings(clip);
+            dstSettings.loopTime = loop;
+            dstSettings.loopBlend = loop;
+            dstSettings.keepOriginalOrientation = srcSettings.keepOriginalOrientation;
+            dstSettings.keepOriginalPositionY = true;
+            dstSettings.keepOriginalPositionXZ = true;
+            dstSettings.heightFromFeet = srcSettings.heightFromFeet;
+            dstSettings.level = srcSettings.level;
+            AnimationUtility.SetAnimationClipSettings(clip, dstSettings);
+
+            return SaveOrUpdateClip(clip, AnimDir + clipName + ".anim");
+        }
+
+        return Slice("Tactical_Jump_Land", tTouch, Mathf.Min(len, tTouch + 0.34f), false, null);
+    }
+
+    static AnimationClip SaveOrUpdateClip(AnimationClip clip, string path)
+    {
+        var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+        if (existing != null)
+        {
+            EditorUtility.CopySerialized(clip, existing);
+            UnityEngine.Object.DestroyImmediate(clip);
+            EditorUtility.SetDirty(existing);
+            return existing;
+        }
+        AssetDatabase.CreateAsset(clip, path);
+        return clip;
     }
 
     static AnimationClip BuildAngledMocapClip(string name, AnimationClip source, float yawDeg)
@@ -868,28 +1357,6 @@ public static class TacticalAnimationBuilder
         Key(0.68f, new Vector3(0f, 0.28f, 0f), new Vector3(52f, 14f, 14f), -0.22f, -0.16f, -0.20f, -0.22f, -0.52f, 0.42f, 0.46f, -0.14f, 0.12f, 0.12f, 0.06f, 0.04f, 0.12f);
         Key(1.00f, new Vector3(0f, 0.14f, 0f), new Vector3(82f, 18f, 20f), -0.08f, -0.04f, 0.08f, -0.42f, -0.38f, 0.48f, 0.56f, -0.16f, 0.62f, -0.10f, 0.08f, 0.52f, -0.10f);
 
-        return b.Save(AnimDir + name + ".anim");
-    }
-
-    static AnimationClip BuildLand(string name)
-    {
-        var b = new ClipBuilder(name, 0.28f, false);
-        for (int i = 0; i <= 4; i++)
-        {
-            float t = i / 4f;
-            float dip = Mathf.Sin(t * Mathf.PI);
-            b.RootPose(t, new Vector3(0f, 0.90f - dip * 0.17f, 0f), new Vector3(4f + dip * 8f, 16f, 0f));
-            b.Muscle("Spine Front-Back", t, -0.16f - dip * 0.14f);
-            b.Muscle("Chest Front-Back", t, -0.10f - dip * 0.10f);
-            b.Muscle("Left Upper Leg Front-Back", t, 0.22f + dip * 0.36f);
-            b.Muscle("Left Upper Leg In-Out", t, 0.16f);
-            b.Muscle("Left Lower Leg Stretch", t, 0.72f - dip * 0.56f);
-            b.Muscle("Left Foot Up-Down", t, 0.10f + dip * 0.14f);
-            b.Muscle("Right Upper Leg Front-Back", t, 0.08f + dip * 0.30f);
-            b.Muscle("Right Upper Leg In-Out", t, 0.16f);
-            b.Muscle("Right Lower Leg Stretch", t, 0.75f - dip * 0.52f);
-            b.Muscle("Right Foot Up-Down", t, 0.10f + dip * 0.14f);
-        }
         return b.Save(AnimDir + name + ".anim");
     }
 

@@ -62,14 +62,12 @@ public sealed class HarborSoleContact : MonoBehaviour
     readonly Transform[] knees = new Transform[2], thighs = new Transform[2];
     Sprite footprint;
     HarborFighter fighter;
-    Transform pelvis;
 
     void Awake()
     {
         if (mask == null) { enabled = false; return; }
         var rig = GetComponent<Animator>();
         fighter = GetComponent<HarborFighter>();
-        pelvis = rig.GetBoneTransform(HumanBodyBones.Hips);
         footprint = Sprite.Create(mask, new Rect(0,0,mask.width,mask.height), Vector2.one*.5f,
             mask.width/.37f, 0, SpriteMeshType.FullRect);
         for (int i = 0; i < 2; i++)
@@ -103,24 +101,9 @@ public sealed class HarborSoleContact : MonoBehaviour
             foreach (var edge in i == 0 ? leftEdge : rightEdge)
                 if (edge.joint != null)
                     clearance = Mathf.Min(clearance,Vector3.Dot(edge.joint.TransformPoint(edge.local)-ground.point,ground.normal));
-            bool supporting = fighter.SupportingSole(i == 0);
-            if (supporting && clearance > .006f && clearance < .24f)
-            {
-                Vector3 target = ankle.position - ground.normal*(clearance-.0015f);
-                Vector3 axis = target - thighs[i].position;
-                float length = Vector3.Distance(ankle.position,knees[i].position)
-                    + Vector3.Distance(knees[i].position,thighs[i].position);
-                float shortfall = axis.magnitude - (length-.006f);
-                if (shortfall > 0f)
-                {
-                    float drop = Mathf.Min(.065f,shortfall/Mathf.Max(.45f,-Vector3.Dot(axis.normalized,ground.normal)));
-                    pelvis.position -= ground.normal*drop;
-                    clearance -= drop;
-                }
-            }
-            // Retain the ankle's animated roll while correcting a toe or heel inside the pavement.
-            if (clearance < 0f || clearance < .24f && supporting)
-                AlignLeg(i,ground.normal*Mathf.Clamp(.0015f-clearance,-.22f,.095f));
+            // Retain the ankle's animated roll while gently preventing sole penetration into pavement (disable during low combat slide or kneel).
+            if (!fighter.IsSliding && !fighter.IsKneeling && clearance < -0.004f)
+                AlignLeg(i, ground.normal * Mathf.Clamp(-clearance, 0f, 0.055f));
             float air = Mathf.InverseLerp(.12f,.39f,Vector3.Dot(center-ground.point,ground.normal));
             Vector3 tangent = Vector3.ProjectOnPlane(facing,ground.normal).normalized;
             mark.transform.SetPositionAndRotation(ground.point+ground.normal*.008f,

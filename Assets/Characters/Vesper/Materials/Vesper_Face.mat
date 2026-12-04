@@ -27,8 +27,20 @@ Material:
         m_Texture: {fileID: 2208339041337689735, guid: a7c4d1dfdaa7048b88925f25956fe0d9, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _FaceSDFTex:
+        m_Texture: {fileID: 2800000, guid: f54ca815dca7042669c1d99025c5c338, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LightMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: 745bc2aaa0d124b939fc7e51ecfaab76, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RampTex:
+        m_Texture: {fileID: 2800000, guid: 2f6d3e15cbcd64763ae9acfcb8012b81, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
@@ -42,20 +54,26 @@ Material:
     - _HitFlash: 0
     - _Metallic: 0
     - _Mode: 0
-    - _OutlineWidth: 0.0006
-    - _RimPower: 4.4
-    - _RimStrength: 0.078
+    - _OutlineWidth: 0.0004
+    - _RimPower: 3.6
+    - _RimStrength: 0.45
     - _ShadeSoftness: 0.18
     - _ShadeThreshold: -0.05
-    - _Smoothness: 0.12
+    - _Smoothness: 0.14
+    - _UseFaceSDF: 1
+    - _UseLightMap: 0
+    - _UseRampMap: 1
+    - _UseVertexAO: 0
     m_Colors:
-    - _Color: {r: 0.98, g: 0.92, b: 0.9, a: 1}
+    - _Color: {r: 1, g: 0.95, b: 0.93, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
-    - _MidColor: {r: 0.874, g: 0.832, b: 0.8656, a: 1}
-    - _OutlineColor: {r: 0.08, g: 0.06, b: 0.14, a: 1}
-    - _RimColor: {r: 0.7832, g: 0.8226, b: 0.8556, a: 1}
+    - _HeadForward: {r: 0, g: 0, b: 1, a: 0}
+    - _HeadRight: {r: 1, g: 0, b: 0, a: 0}
+    - _MidColor: {r: 0.9076, g: 0.8572, b: 0.8908, a: 1}
+    - _OutlineColor: {r: 0.14, g: 0.12, b: 0.22, a: 1}
+    - _RimColor: {r: 1, g: 0.91, b: 0.76, a: 1}
     - _SSSColor: {r: 0.95, g: 0.41999996, b: 0.37999994, a: 1}
-    - _ShadeColor: {r: 0.7, g: 0.6, b: 0.68, a: 1}
-    - _SpecularColor: {r: 0.92, g: 0.92, b: 0.89, a: 1}
+    - _ShadeColor: {r: 0.78, g: 0.66, b: 0.74, a: 1}
+    - _SpecularColor: {r: 1, g: 0.96, b: 0.88, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -313,10 +313,88 @@ public static class HarborVisualVerifier
         var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
         tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
         tex.Apply();
-        File.WriteAllBytes(VerifyDir + filename, tex.EncodeToPNG());
+        File.WriteAllBytes(Path.IsPathRooted(filename) ? filename : VerifyDir + filename, tex.EncodeToPNG());
         RenderTexture.active = null;
         UnityEngine.Object.DestroyImmediate(tex);
         RenderTexture.ReleaseTemporary(raw);
         RenderTexture.ReleaseTemporary(graded);
+    }
+
+    public static void VerifyActions()
+    {
+        string outDir = Environment.GetEnvironmentVariable("HARBOR_ACTION_DIR") ?? "/tmp/harbor_action_verify";
+        Directory.CreateDirectory(outDir);
+        EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        var player = GameObject.Find("Vesper · Neon Harbor");
+        var camObj = GameObject.Find("Main Camera");
+        var cam = camObj.GetComponent<Camera>();
+        var grade = camObj.GetComponent<HarborGrade>();
+        var rig = player.GetComponent<Animator>();
+        var fighter = player.GetComponent<HarborFighter>();
+        InitFighterForVerify(fighter, rig);
+        InitPostFxForVerify(grade);
+
+        Quaternion aim = Quaternion.Euler(0f, player.transform.eulerAngles.y, 0f);
+        Vector3 origin = player.transform.position;
+        Vector3 camOffset = new Vector3(1.85f, 1.05f, 1.95f);
+
+        void Capture(string name, int steps, Action<int> stepFn)
+        {
+            for (int i = 0; i < steps; i++) stepFn(i);
+            LogPosture(name, player.transform, rig);
+            RenderShot(cam, grade, origin + camOffset, origin + Vector3.up * 0.85f, 38f, Path.Combine(outDir, name + ".png"));
+        }
+
+        // 1. Crouch Idle (3/4 front-right + dedicated side-profile kneel verification)
+        Capture("01_crouch_idle", 22, _ => StepPose(fighter, rig, Vector3.zero, aim, true, false, 0.02f, true, true, 0f, false));
+        RenderShot(cam, grade, origin + new Vector3(2.25f, 0.68f, 0.05f), origin + Vector3.up * 0.56f, 38f, Path.Combine(outDir, "01b_crouch_kneel_side.png"));
+        // 2. Crouch Walk Forward
+        Capture("02_crouch_walk_f", 24, _ => StepPose(fighter, rig, player.transform.forward * 2.25f, aim, true, false, 0.02f, true, true, 0f, false));
+        // 3. Crouch Walk Left
+        Capture("03_crouch_walk_l", 24, _ => StepPose(fighter, rig, -player.transform.right * 2.25f, aim, true, false, 0.02f, true, true, 0f, false));
+        // 4. Stand settle then Jump Rise, Apex, Fall, Land
+        Capture("04_jump_rise", 12, i => StepPose(fighter, rig, player.transform.forward * 4.5f, aim, false, false, 0.02f, false, i < 2, i < 2 ? 0f : 5.2f, false, false));
+        Capture("05_jump_apex", 12, _ => StepPose(fighter, rig, player.transform.forward * 4.5f, aim, false, false, 0.02f, false, false, 0.1f, false, false));
+        Capture("06_jump_fall", 12, _ => StepPose(fighter, rig, player.transform.forward * 4.5f, aim, false, false, 0.02f, false, false, -5.0f, false, false));
+        fighter.NotifyLand(7.0f);
+        Capture("07_jump_land", 6, _ => StepPose(fighter, rig, player.transform.forward * 2.5f, aim, false, false, 0.02f, false, true, -2.0f, false, false));
+        // 5. ZZZ Free Run -> Quick-Stop -> 180 Pivot
+        for (int i = 0; i < 20; i++)
+            fighter.Pose(player.transform.forward * 6.8f, aim, false, true, 0.02f, false, true, -2f, false, false, true, 0f, 0f, 0f);
+        rig.Update(0.02f);
+        fighter.TriggerRunStop();
+        Capture("08_run_stop", 7, _ =>
+        {
+            fighter.Pose(player.transform.forward * 1.2f, aim, false, false, 0.02f, false, true, -2f, false, false, true, 0f, 0f, 0f);
+            rig.Update(0.02f);
+            typeof(HarborFighter).GetMethod("OnAnimatorIK", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(fighter, new object[] { 0 });
+            typeof(HarborFighter).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(fighter, null);
+        });
+        fighter.TriggerTurn180();
+        Capture("09_turn_180", 6, _ =>
+        {
+            fighter.Pose(player.transform.forward * 2.5f, aim, false, true, 0.02f, false, true, -2f, false, false, true, 0.8f, 1.0f, 0f);
+            rig.Update(0.02f);
+            typeof(HarborFighter).GetMethod("OnAnimatorIK", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(fighter, new object[] { 0 });
+            typeof(HarborFighter).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(fighter, null);
+        });
+        // 6. Side 3/4 Reclined Combat Slide & Rear-Upper Hair Crown Verification
+        for (int i = 0; i < 20; i++)
+            StepPose(fighter, rig, player.transform.forward * 8.2f, aim, false, true, 0.02f, false, true, 0f, false, true);
+        LogPosture("10_slide_side", player.transform, rig);
+        RenderShot(cam, grade, origin + new Vector3(2.25f, 0.72f, 0.15f), origin + Vector3.up * 0.48f, 40f, Path.Combine(outDir, "10_slide_side.png"));
+
+        for (int i = 0; i < 16; i++)
+            StepPose(fighter, rig, Vector3.zero, aim, false, false, 0.02f, false, true, 0f, false, false);
+        var headT = rig.GetBoneTransform(HumanBodyBones.Head);
+        Vector3 headCenter = headT != null ? headT.position + Vector3.up * 0.08f : origin + Vector3.up * 1.54f;
+        RenderShot(cam, grade, headCenter - player.transform.forward * 0.62f + player.transform.up * 0.24f + player.transform.right * 0.12f,
+            headCenter, 34f, Path.Combine(outDir, "11_crown_back_closeup.png"));
+
+        // Close-up standing inspection of anatomical feet/sneakers, socks, stockings, and knees
+        RenderShot(cam, grade, origin + new Vector3(0.75f, 0.42f, 0.92f),
+            origin + Vector3.up * 0.34f, 34f, Path.Combine(outDir, "12_legs_feet_closeup.png"));
+
+        Debug.Log("[HarborVisualVerifier] VerifyActions complete -> " + outDir);
     }
 }

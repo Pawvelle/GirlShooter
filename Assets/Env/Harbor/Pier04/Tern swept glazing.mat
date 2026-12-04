@@ -31,7 +31,7 @@ Material:
     m_Floats:
     - _Coating: 0
     m_Colors:
-    - _Color: {r: 0.34509805, g: 0.45490196, b: 0.5058824, a: 1}
-    - _SkyTint: {r: 0.6039216, g: 0.76862746, b: 0.8745098, a: 1}
+    - _Color: {r: 0.17254902, g: 0.27450982, b: 0.32941177, a: 1}
+    - _SkyTint: {r: 0.72156864, g: 0.8784314, b: 0.98039216, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -68,7 +68,7 @@ def mesh(name, points, faces, slots, bevel=0, smooth=False, uv=None, closed=Fals
     if bevel:
         modifier = obj.modifiers.new("Manufactured edge radius", "BEVEL")
         modifier.width = bevel
-        modifier.segments = 1 if bevel < .008 else 3
+        modifier.segments = 1 if bevel < .012 else 2
         modifier.limit_method = "ANGLE"
         modifier.harden_normals = True
         normal = obj.modifiers.new("Area weighted panel normals", "WEIGHTED_NORMAL")
@@ -134,7 +134,7 @@ def tube(name, path, radius, slot, sides=3):
     return obj
 
 
-def radial(name, center, axis, rings, slot, segments=32, hollow=False):
+def radial(name, center, axis, rings, slot, segments=24, hollow=False):
     points=[(center[0]+(a if axis==0 else r*math.cos(t*TAU/segments)),
              center[1]+(a if axis==1 else r*math.cos(t*TAU/segments) if axis==0 else r*math.sin(t*TAU/segments)),
              center[2]+(a if axis==2 else r*math.sin(t*TAU/segments)))
@@ -170,6 +170,9 @@ def wheel(center, side):
                    for r,t in [(.067,-.29),(.237,-.135),(.240,.09),(.088,.31)]]
         polygon("Six-spoke cast wheel",profile,face[0],face[0]+side*.024,"Zinc",axis=0,bevel=.008)
     radial("Hub and dust cap",face,0,[(side*.016,.082),(side*.048,.077),(side*.058,.052)],"Blue",24)
+    # Recessed perforated brake rotor & crimson performance caliper visible behind spokes
+    radial("Ventilated brake rotor",(x+side*.078,y,z),0,[(0,.185),(side*.014,.185)],"Zinc",28)
+    panel("PubSec red brake caliper",x+side*.085,z+.09,y-.06,.038,.11,.085,"Red",.016,.005)
     for i in range(5):
         angle = i*TAU/5
         radial("Wheel lug",(face[0]+side*.041,y+.055*math.cos(angle),z+.055*math.sin(angle)),
@@ -301,7 +304,32 @@ def van():
     panel("Ribbed rear step",0,.45,2.02,1.67,.18,.18,"Deep",.065)
     panel("Patrol identification mount",0,.44,-2.279,.48,.104,.034,"Chalk",.014)
     graphic("Nose registry", [(-.23,-2.283,.393),(.23,-2.283,.393),(.23,-2.283,.49),(-.23,-2.283,.49)],"Fleet")
-    panel("Low profile roof amber beacon",0,2.067,-.24,.57,.072,.17,"Amber",.03,.017)
+    # ZZZ PubSec tactical van details: front skid plate, red tow hooks, DRL brow, rooftop rack + armored lightbar + gear case + rear ladder
+    panel("Aluminum front skid guard",0,.375,-2.22,1.18,.08,.24,"Zinc",.03,.01)
+    for side in (-1,1):
+        tube("Front steel tow shackle",[(side*.49,-2.24,.40),(side*.49,-2.31,.40),(side*.49,-2.31,.44),(side*.49,-2.24,.44)],.016,"Red",2)
+        panel("Dual projector headlamp ring",side*.656,.806,-2.216,.11,.10,.02,"Zinc",.02,.004)
+        panel("Amber DRL light brow",side*.656,.865,-2.208,.34,.025,.025,"Amber",.008,.003)
+        panel("Stepped rocker running board",side*.945,.345,-0.04,.13,.048,1.42,"Deep",.018,.005)
+        for ay, az in ((-1.29, .86), (1.21, .86)):
+            panel("Matte wheel flare trim",side*.955,az,ay,.045,.055,.44,"Deep",.02,.006)
+        panel("Mirror indicator strip",side*1.03,1.46,-.79,.16,.024,.03,"Amber",.006,.002)
+    # Full tubular tactical roof rack + armored lightbar + rooftop Pelican storage case + rear ladder
+    for ry in (-.42, .45, 1.32):
+        tube("Roof rack crossbar", [(-.59,ry,2.085),(.59,ry,2.085)], .018, "Deep", 2)
+    panel("Armored tactical lightbar housing",0,2.105,-.24,1.06,.085,.24,"Deep",.035,.012)
+    for lx in (-.36, .36):
+        panel("Lightbar amber flasher",lx,2.108,-.35,.26,.065,.03,"Amber",.012,.004)
+    panel("Lightbar center takedown lamp",0,2.108,-.35,.32,.065,.03,"Lamp",.012,.004)
+    panel("Rooftop equipment case",.24,2.145,.86,.56,.14,.92,"Jade",.045,.015)
+    for rz in (.86, 1.34):
+        panel("Equipment case latch",-.05,2.145,rz,.03,.07,.05,"Gold",.01,.003)
+    for lx in (-.52, -.18):
+        tube("Rear access ladder rail",[(lx,2.14,.62),(lx,2.18,1.98)],.016,"Zinc",2)
+    for rung in range(5):
+        rz = .76 + rung * .27
+        ry = 2.15 + (rz - .62) * .03
+        tube("Rear access ladder rung",[(-.52,ry,rz),(-.18,ry,rz)],.012,"Zinc",2)
 
 
 def corrugation(length, count):
@@ -354,6 +382,10 @@ def container():
                  .019,"Zinc",2)
         for z in (.5,1.38,2.00):
             panel("Pinned service hinge",side*1.007,z,-2.647,.205,.119,.082,"Zinc",.024)
+        # Side upper ventilation louver box & lower forklift pocket sills
+        panel("Container side breather grille",side*1.19,2.04,1.92,.04,.16,.28,"Zinc",.015,.004)
+        for fp in (-.95, .95):
+            panel("Container forklift pocket trim",side*1.16,.13,fp,.06,.11,.34,"Deep",.02,.004)
     graphic("Door inspection registry",[(.13,-2.66,1.45),(.96,-2.66,1.45),(.96,-2.66,1.78),(.13,-2.66,1.78)],"Freight")
 
 
@@ -537,6 +569,24 @@ def office():
         radial("Rolled zinc service exhaust",(x,4.28,0),2,
                [(7.414,.18),(7.54,.18),(7.59,.116),(8.03,.116),(8.055,.187),(8.15,.187)],
                "Zinc",24)
+    # ZZZ Sixth Street rooftop safety railings, dual-fan HVAC chillers, header water tank & wall AC condensers
+    for edge_z in (-.16, 9.25):
+        tube("Roof perimeter guard rail",[(-5.25,edge_z,8.02),(5.25,edge_z,8.02)],.024,"Zinc",2)
+        tube("Roof mid rail",[(-5.25,edge_z,7.68),(5.25,edge_z,7.68)],.018,"Zinc",2)
+    for rx in (-5.1, -2.5, 0.0, 2.5, 5.1):
+        tube("Roof guard post",[(rx,-.16,7.32),(rx,-.16,8.06)],.024,"Zinc",2)
+        tube("Roof guard post rear",[(rx,9.25,7.32),(rx,9.25,8.06)],.024,"Zinc",2)
+    panel("Rooftop HVAC chiller cabinet",2.2,7.85,6.8,1.95,.92,1.15,"Zinc",.05,.012)
+    for fx in (1.72, 2.68):
+        radial("HVAC condenser fan shroud",(fx,6.8,0),2,[(8.31,.29),(8.42,.29)],"Deep",18)
+    radial("Elevated steel water tank",(-3.8,7.4,0),2,[(7.85,.62),(9.15,.62),(9.35,.48)],"Zinc",20)
+    for lx in (-4.25, -3.35):
+        tube("Water tank leg",[(lx,7.0,7.30),(lx,7.0,7.90)],.045,"Deep",2)
+    # Second-floor exterior AC condenser units on facade between windows
+    for ax in (-1.92, 3.30):
+        panel("Wall AC condenser unit",ax,4.42,-.34,.74,.50,.32,"Chalk",.032,.008)
+        panel("Wall AC fan recess",ax-.08,4.42,-.505,.38,.36,.02,"Deep",.16,.004)
+        tube("AC refrigerant pipe",[(ax+.26,-.24,4.42),(ax+.26,-.16,3.60)],.020,"Zinc",2)
 
 
 def steel_beam(name, start, end, width, depth, slot):
@@ -566,6 +616,8 @@ def portal():
                 radial("Gusset bolt",(x+xoff,-.408,h),1,[(0,.042),(-.039,.038)],"Deep",8)
         path=[(x+side*.272,-.14,z) for z in (.75,1.94,3.21,4.43,5.41)]
         tube("Inspection wiring conduit",path,.023,"Zinc",2)
+        # Heavy bolted triangular steel gusset splice plate at beam-column knee
+        polygon("Bolted knee gusset plate",[(x-side*.28,5.10),(x-side*.28,5.68),(x-side*.98,5.68)],-.26,.26,"Zinc",bevel=.012)
         graphic("Column safety stripe",[(x+a,-.412,1.68+b) for a,b in
                 [(-.235,-.11),(.235,-.11),(.235,.11),(-.235,.11)]],"Caution")
     # Two variable-depth chords carry the inspection trolley across the road.

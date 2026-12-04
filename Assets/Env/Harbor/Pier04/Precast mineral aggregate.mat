@@ -26,31 +26,35 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 331e5537559754bd786a857bf2201ddf, type: 3}
+        m_Texture: {fileID: 2800000, guid: 197759ed2a78845b38dbf96d4089723e, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: de0f7516fc5fd4a11a08c0581a3da73b, type: 3}
-        m_Scale: {x: 1.23, y: 0.82}
+        m_Texture: {fileID: 2800000, guid: caf7f4680acbc4c9fa049148f2aca853, type: 3}
+        m_Scale: {x: 0.55, y: 0.55}
+        m_Offset: {x: 0, y: 0}
+    - _RoadWear:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SurfaceMap:
-        m_Texture: {fileID: 2800000, guid: fbb5e66eee060405e9050e886ac22761, type: 3}
+        m_Texture: {fileID: 2800000, guid: 6a80ca2f440254504ad8065551b8e824, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _AlbedoStrength: 0.69
-    - _BumpScale: 0.46
-    - _Glossiness: 0.23
+    - _AlbedoStrength: 0.85
+    - _BumpScale: 0.48
+    - _Glossiness: 0.38
     - _MeshOcclusion: 0.84
     - _Metallic: 0
-    - _OcclusionStrength: 0.58
+    - _OcclusionStrength: 0.72
     - _UseMask: 1
     - _UseNormal: 1
-    - _Variation: 0.2
+    - _Variation: 0.14
     - _Weathering: 0.18
     - _WorldUVScale: 0
     m_Colors:
-    - _Color: {r: 0.75686276, g: 0.7058824, b: 0.6039216, a: 1}
+    - _Color: {r: 0.68235296, g: 0.6392157, b: 0.5647059, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

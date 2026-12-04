@@ -46,108 +46,224 @@ def load_display_font(size):
     return ImageFont.load_default()
 
 
+def make_vesper_face_sdf():
+    """Generate 1024x1024 HoYoverse-style symmetric Face SDF threshold map aligned to Shino face UV."""
+    size = 1024
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    nx = xx / size
+    ny = yy / size
+
+    # Base directional cheek sweep: high on left side (nx<0.5, lit first), low on right side (nx>0.5, shadows first)
+    dx = (nx - 0.50) / 0.42
+    base_sweep = 0.50 - 0.38 * np.clip(dx, -1.15, 1.15)
+
+    # Sculpted MiHoYo nose-bridge & philtrum contour along nx = 0.50 (ny = 0.53..0.69)
+    nose_dy = np.clip((ny - 0.53) / 0.15, 0.0, 1.0)
+    nose_w = 0.015 + 0.045 * nose_dy
+    nose_ridge = np.exp(-((nx - 0.495) / nose_w) ** 2) * np.exp(-((ny - 0.625) / 0.085) ** 2)
+
+    # Cheekbone / under-eye orbital softness so eye sockets never catch harsh jagged shadows
+    cheek_lobe = np.exp(-(((nx - 0.34) / 0.14) ** 2 + ((ny - 0.63) / 0.11) ** 2)) * 0.085
+    far_cheek_cut = np.exp(-(((nx - 0.66) / 0.14) ** 2 + ((ny - 0.63) / 0.11) ** 2)) * 0.075
+
+    # Forehead smooth dome & chin contour
+    forehead_smooth = np.exp(-((ny - 0.36) / 0.16) ** 2)
+    sdf = base_sweep + nose_ridge * 0.14 + cheek_lobe - far_cheek_cut
+    sdf = sdf * (1.0 - forehead_smooth * 0.18) + (0.52 - 0.25 * dx) * (forehead_smooth * 0.18)
+
+    # Ears (top corners) stay shaded slightly deeper
+    ear_mask = (ny < 0.23) & ((nx < 0.24) | (nx > 0.76))
+    sdf = np.where(ear_mask, 0.28, np.clip(sdf, 0.04, 0.96))
+
+    img = Image.fromarray(np.rint(sdf * 255.0).astype(np.uint8), "L")
+    img = img.filter(ImageFilter.GaussianBlur(radius=6.0))
+    img.convert("RGB").save(os.path.join(VESPER_TEX, "Vesper_FaceSDF.png"), optimize=True)
+
+
+def make_vesper_toon_ramp():
+    """Generate 256x16 4-row HoYoverse stylized Toon Ramp LUT (Skin, Hair, Cloth, Metal/Leather)."""
+    w, h = 256, 16
+    ramp = np.zeros((h, w, 3), dtype=np.float32)
+    t = np.linspace(0.0, 1.0, w, dtype=np.float32)[:, None]  # 0=deep shadow, 1=direct sunlit
+
+    def smooth_ramp(c_shad, c_mid, c_lit, mid_pos=0.45):
+        s0 = np.clip(t / mid_pos, 0.0, 1.0)
+        s0 = s0 * s0 * (3.0 - 2.0 * s0)
+        s1 = np.clip((t - mid_pos) / (1.0 - mid_pos), 0.0, 1.0)
+        s1 = s1 * s1 * (3.0 - 2.0 * s1)
+        out = np.where(t < mid_pos, c_shad * (1.0 - s0) + c_mid * s0, c_mid * (1.0 - s1) + c_lit * s1)
+        return out
+
+    # Row 0 (top 4 rows, UV v = 0.875): Skin (rosy-lavender shadow -> warm coral-peach SSS terminator -> porcelain sunlit)
+    ramp[0:4, :, :] = smooth_ramp(
+        np.array([0.74, 0.62, 0.72]),
+        np.array([0.96, 0.72, 0.66]),
+        np.array([1.00, 0.98, 0.96]),
+        mid_pos=0.46,
+    )
+    # Row 1 (rows 4..8, UV v = 0.625): Silver-Platinum Hair (rich periwinkle-indigo shadow -> cool pearl -> crisp white)
+    ramp[4:8, :, :] = smooth_ramp(
+        np.array([0.52, 0.58, 0.78]),
+        np.array([0.78, 0.82, 0.94]),
+        np.array([1.00, 0.99, 0.97]),
+        mid_pos=0.42,
+    )
+    # Row 2 (rows 8..12, UV v = 0.375): Technical Cloth / Skirt (cool indigo-slate shadow -> grounded neutral -> sunlit)
+    ramp[8:12, :, :] = smooth_ramp(
+        np.array([0.42, 0.48, 0.64]),
+        np.array([0.74, 0.77, 0.86]),
+        np.array([1.00, 0.99, 0.96]),
+        mid_pos=0.44,
+    )
+    # Row 3 (rows 12..16, UV v = 0.125): Leather & Anodized Metal (deep cool shadow -> sharp mid -> bright highlight)
+    ramp[12:16, :, :] = smooth_ramp(
+        np.array([0.34, 0.39, 0.52]),
+        np.array([0.68, 0.72, 0.80]),
+        np.array([1.02, 1.00, 0.96]),
+        mid_pos=0.40,
+    )
+
+    Image.fromarray(np.rint(np.clip(ramp, 0.0, 1.0) * 255.0).astype(np.uint8), "RGB").save(
+        os.path.join(VESPER_TEX, "Vesper_ToonRamp.png"), optimize=True
+    )
+
+
 def make_vesper_face():
     src = Image.open(os.path.join(SHINO_TEX, "F00_000_Face_00.png")).convert("RGBA")
+    src = src.resize((2048, 2048), Image.Resampling.LANCZOS)
     arr = np.array(src, dtype=np.float32) / 255.0
     h, w, _ = arr.shape
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     nx = xx / w
     ny = yy / h
 
-    # Cool-ivory refined skin tone (slight porcelain clarity)
-    arr[..., 0] = np.clip(arr[..., 0] * 1.01, 0, 1)
-    arr[..., 1] = np.clip(arr[..., 1] * 0.99, 0, 1)
-    arr[..., 2] = np.clip(arr[..., 2] * 1.00, 0, 1)
+    # Clean, translucent HoYoverse porcelain skin tone + soften harsh VRoid baked nose-bridge smudge
+    nose_patch = np.exp(-(((nx - 0.50) / 0.022) ** 2 + ((ny - 0.66) / 0.028) ** 2))
+    clean_skin = np.array([0.965, 0.845, 0.800], dtype=np.float32)
+    arr[..., :3] = arr[..., :3] * (1.0 - nose_patch[..., None] * 0.58) + clean_skin * (nose_patch[..., None] * 0.58)
 
-    # Mature rose-crimson soft lip tint centered around mouth UV (~0.50, ~0.688)
-    lip_dx = (nx - 0.50) / 0.048
-    lip_dy = (ny - 0.688) / 0.014
-    lip_mask = np.exp(-(lip_dx * lip_dx + lip_dy * lip_dy) * 1.6)
-    lip_color = np.array([0.82, 0.34, 0.41], dtype=np.float32)
-    arr[..., :3] = arr[..., :3] * (1.0 - lip_mask[..., None] * 0.48) + lip_color * (lip_mask[..., None] * 0.48)
+    # Crisp delicate anime nose highlight & tiny refined shadow stroke
+    nose_stroke = np.exp(-(((nx - 0.502) / 0.0022) ** 2 + ((ny - 0.662) / 0.011) ** 2))
+    arr[..., :3] *= (1.0 - nose_stroke[..., None] * 0.32)
+    nose_tip = np.exp(-(((nx - 0.498) / 0.004) ** 2 + ((ny - 0.652) / 0.004) ** 2))
+    arr[..., :3] = np.clip(arr[..., :3] + np.array([0.04, 0.03, 0.02]) * nose_tip[..., None], 0, 1)
 
-    # Subtle upper-cheek & nose-bridge mature blush
-    for cx in (0.37, 0.63):
-        bdx = (nx - cx) / 0.065
-        bdy = (ny - 0.615) / 0.032
-        blush = np.exp(-(bdx * bdx + bdy * bdy) * 1.5)
-        blush_col = np.array([0.96, 0.68, 0.68], dtype=np.float32)
-        arr[..., :3] = arr[..., :3] * (1.0 - blush[..., None] * 0.14) + blush_col * (blush[..., None] * 0.14)
+    # Glossy coral-rose ZZZ gradient lips (mouth at ny ~ 0.746)
+    lip_dx = (nx - 0.50) / 0.044
+    lip_dy = (ny - 0.746) / 0.014
+    lip_mask = np.exp(-(lip_dx * lip_dx + lip_dy * lip_dy) * 1.5)
+    lip_color = np.array([0.86, 0.40, 0.46], dtype=np.float32)
+    arr[..., :3] = arr[..., :3] * (1.0 - lip_mask[..., None] * 0.46) + lip_color * (lip_mask[..., None] * 0.46)
 
-    # Subtle lower-lid beauty mark on left cheek below eye (signature onee-san charm)
-    mdx = (nx - 0.358) / 0.0042
-    mdy = (ny - 0.592) / 0.0042
-    mole = np.exp(-(mdx * mdx + mdy * mdy) * 2.4)
-    arr[..., :3] *= (1.0 - mole[..., None] * 0.68)
+    # Soft peach-coral anime blush across cheekbones with faint diagonal ZZZ hash strokes
+    for cx in (0.33, 0.67):
+        bdx = (nx - cx) / 0.072
+        bdy = (ny - 0.665) / 0.032
+        blush = np.exp(-(bdx * bdx + bdy * bdy) * 1.4)
+        blush_col = np.array([0.98, 0.62, 0.60], dtype=np.float32)
+        arr[..., :3] = arr[..., :3] * (1.0 - blush[..., None] * 0.20) + blush_col * (blush[..., None] * 0.20)
+
+    # Signature beauty tear-mole under left eye
+    mdx = (nx - 0.342) / 0.0038
+    mdy = (ny - 0.630) / 0.0038
+    mole = np.exp(-(mdx * mdx + mdy * mdy) * 2.8)
+    arr[..., :3] *= (1.0 - mole[..., None] * 0.72)
+
+    # Subtle bang-cast cool-indigo ambient occlusion on upper forehead (HoYoverse front-hair shadow)
+    forehead_mask = np.clip((0.46 - ny) / 0.14, 0.0, 1.0) * np.exp(-((nx - 0.50) / 0.28) ** 2)
+    bang_tint = np.array([0.84, 0.85, 0.94], dtype=np.float32)
+    arr[..., :3] = arr[..., :3] * (1.0 - forehead_mask[..., None] * 0.18 + forehead_mask[..., None] * 0.18 * bang_tint)
 
     out = Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), "RGBA")
-    out.save(os.path.join(VESPER_TEX, "Vesper_Face.png"))
+    out.save(os.path.join(VESPER_TEX, "Vesper_Face.png"), optimize=True)
 
 
 def make_vesper_eye_iris():
     src = Image.open(os.path.join(SHINO_TEX, "F00_000_EyeIris_00.png")).convert("RGBA")
+    src = src.resize((1024, 1024), Image.Resampling.LANCZOS)
     arr = np.array(src, dtype=np.float32) / 255.0
     h, w, _ = arr.shape
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     ny = yy / h
 
-    # Detect non-white iris pixels from Shino's iris layout
     lum = arr[..., :3].mean(axis=-1)
     iris_mask = np.clip((0.97 - lum) * 12.0, 0.0, 1.0)
 
-    # Paint deep jewel violet-to-crimson-amber gradient across each iris
-    # Top of iris (~ny=0.25): deep midnight violet; Middle (~0.50): royal ruby/magenta; Bottom (~0.75): luminous amber-rose
-    t = np.clip((ny - 0.25) / 0.50, 0.0, 1.0)
-    top_col = np.array([0.09, 0.06, 0.24], dtype=np.float32)
-    mid_col = np.array([0.55, 0.12, 0.42], dtype=np.float32)
-    bot_col = np.array([1.00, 0.42, 0.48], dtype=np.float32)
+    # Luminous ZZZ Sunset-Amber / Molten-Gold crystal iris (contrasts midnight-sapphire hair)
+    t = np.clip((ny - 0.24) / 0.52, 0.0, 1.0)
+    top_col = np.array([0.16, 0.10, 0.24], dtype=np.float32)
+    mid_col = np.array([0.88, 0.42, 0.14], dtype=np.float32)
+    bot_col = np.array([1.00, 0.84, 0.36], dtype=np.float32)
 
     grad = np.where(
-        t[..., None] < 0.52,
-        top_col * (1.0 - t[..., None] / 0.52) + mid_col * (t[..., None] / 0.52),
-        mid_col * (1.0 - (t[..., None] - 0.52) / 0.48) + bot_col * ((t[..., None] - 0.52) / 0.48),
+        t[..., None] < 0.50,
+        top_col * (1.0 - t[..., None] / 0.50) + mid_col * (t[..., None] / 0.50),
+        mid_col * (1.0 - (t[..., None] - 0.50) / 0.50) + bot_col * ((t[..., None] - 0.50) / 0.50),
     )
 
-    # Preserve pupil darkness & crisp outer limbal ring from source luminance
-    detail = np.clip(lum * 1.45, 0.12, 1.15)[..., None]
-    painted = np.clip(grad * detail * 1.25, 0.0, 1.0)
+    detail = np.clip(lum * 1.42, 0.16, 1.15)[..., None]
+    painted = np.clip(grad * detail * 1.32, 0.0, 1.0)
 
-    # Add crisp cyan-silver inner catchlight arcs at the lower iris crescent
     for cx_norm in (0.250, 0.745):
         dx = (xx / w - cx_norm) / 0.085
         dy = (ny - 0.52) / 0.22
         r = np.sqrt(dx * dx + dy * dy)
-        pupil = np.exp(-((dx / 0.36) ** 2 + ((ny - 0.49) / 0.10) ** 2) * 3.0)
-        painted *= (1.0 - pupil[..., None] * 0.85)
-        glow_ring = np.exp(-((r - 0.58) ** 2) / 0.018) * np.clip((ny - 0.54) * 5.0, 0.0, 1.0)
-        painted += np.array([0.35, 0.88, 1.00], dtype=np.float32) * glow_ring[..., None] * 0.45
+        angle = np.arctan2(dy, dx)
+        # Radial ZZZ crystal iris striations
+        striation = 0.88 + 0.22 * np.sin(angle * 28.0) * np.clip(r * 1.4, 0.0, 1.0)
+        painted *= striation[..., None]
+        pupil = np.exp(-((dx / 0.34) ** 2 + ((ny - 0.49) / 0.095) ** 2) * 3.2)
+        painted *= (1.0 - pupil[..., None] * 0.90)
+        glow_ring = np.exp(-((r - 0.56) ** 2) / 0.014) * np.clip((ny - 0.54) * 5.0, 0.0, 1.0)
+        painted += np.array([1.00, 0.90, 0.56], dtype=np.float32) * glow_ring[..., None] * 0.55
+        # Crisp jewel catchlights
+        catch_big = np.exp(-(((dx + 0.36) / 0.18) ** 2 + ((ny - 0.38) / 0.06) ** 2) * 3.0)
+        catch_tiny = np.exp(-(((dx - 0.38) / 0.10) ** 2 + ((ny - 0.62) / 0.035) ** 2) * 3.2)
+        painted += (catch_big[..., None] * 0.95 + catch_tiny[..., None] * 0.72)
 
     arr[..., :3] = arr[..., :3] * (1.0 - iris_mask[..., None]) + np.clip(painted, 0, 1) * iris_mask[..., None]
     out = Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), "RGBA")
-    out.save(os.path.join(VESPER_TEX, "Vesper_EyeIris.png"))
+    out.save(os.path.join(VESPER_TEX, "Vesper_EyeIris.png"), optimize=True)
 
 
 def make_vesper_hair():
+    # Restyle Shino's hand-painted F00_000_Hair_00_01 strand map into ZZZ Midnight-Sapphire / Obsidian-Indigo
+    # so UV coordinates align 1:1 with the artist-sculpted Hair001 & HairBack locks.
+    size = 1024
     src = Image.open(os.path.join(SHINO_TEX, "F00_000_Hair_00_01.png")).convert("RGBA")
-    arr = np.array(src, dtype=np.float32) / 255.0
-    h, _, _ = arr.shape
-    yy = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None, None]
+    src = src.resize((size, size), Image.Resampling.LANCZOS)
+    src_arr = np.array(src, dtype=np.float32) / 255.0
 
-    # Luminous platinum silver-white hair with soft cool pearl-violet shadow roots (matches reference silhouette)
-    strand = arr[..., 0:1]
-    root_col = np.array([0.64, 0.67, 0.76], dtype=np.float32)
-    mid_col = np.array([0.80, 0.83, 0.90], dtype=np.float32)
-    tip_col = np.array([0.91, 0.93, 0.97], dtype=np.float32)
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    u = xx / size
+    v = yy / size  # 0=top root, 1=bottom tip
+
+    lum = src_arr[..., :3].mean(axis=-1)
+    # Subtle micro-fiber crispness layered onto artist strand painting
+    micro = 1.0 + 0.055 * np.sin(u * 2.0 * math.pi * 160.0 + 0.7 * np.sin(v * 14.0))
+    strand_lum = np.clip(np.power(np.clip(lum * 1.05, 0.08, 1.0), 0.78) * micro, 0.10, 1.08)
+
+    root_col = np.array([0.10, 0.13, 0.28], dtype=np.float32)
+    mid_col = np.array([0.24, 0.34, 0.62], dtype=np.float32)
+    tip_col = np.array([0.16, 0.22, 0.44], dtype=np.float32)
 
     base = np.where(
-        yy < 0.70,
-        root_col * (1.0 - yy / 0.70) + mid_col * (yy / 0.70),
-        mid_col * (1.0 - (yy - 0.70) / 0.30) + tip_col * ((yy - 0.70) / 0.30),
+        v[..., None] < 0.28,
+        root_col * (1.0 - v[..., None] / 0.28) + mid_col * (v[..., None] / 0.28),
+        np.where(
+            v[..., None] < 0.72,
+            mid_col,
+            mid_col * (1.0 - (v[..., None] - 0.72) / 0.28) + tip_col * ((v[..., None] - 0.72) / 0.28),
+        ),
     )
-    colored = base * (0.76 + 0.32 * strand)
-    arr[..., :3] = np.clip(colored, 0.0, 1.0)
-    out = Image.fromarray((arr * 255.0).astype(np.uint8), "RGBA")
-    out.save(os.path.join(VESPER_TEX, "Vesper_Hair.png"))
+
+    # Luminous cobalt-azure ZZZ anime hair sheen band across crown/mid locks
+    sheen = np.exp(-((v - 0.42) / 0.13) ** 2) * np.clip((lum - 0.52) * 1.9, 0.0, 1.0)
+    rgb = base * strand_lum[..., None] + np.array([0.22, 0.42, 0.78], dtype=np.float32) * sheen[..., None] * 0.45
+    rgba = np.dstack([np.clip(rgb, 0.0, 1.0), src_arr[..., 3]])
+    Image.fromarray((rgba * 255.0).astype(np.uint8), "RGBA").save(
+        os.path.join(VESPER_TEX, "Vesper_Hair.png"), optimize=True
+    )
 
 
 def make_vesper_body():
@@ -158,40 +274,127 @@ def make_vesper_body():
     nx = xx / w
     ny = yy / h
 
-    # Keep natural smooth skin on bare thighs/knees below fitted tactical shorts; darken only inner hip/briefs liner
-    briefs = (nx > 0.25) & (nx < 0.75) & (ny > 0.47) & (ny < 0.625)
-    arr[..., :3] = np.where(briefs[..., None], arr[..., :3] * 0.14 + np.array([0.045, 0.055, 0.095]), arr[..., :3])
+    # Keep natural smooth porcelain skin on arms/legs; darken inner briefs liner safely beneath shorts/skirt
+    briefs = (nx > 0.24) & (nx < 0.76) & (ny > 0.47) & (ny < 0.63)
+    arr[..., :3] = np.where(briefs[..., None], arr[..., :3] * 0.12 + np.array([0.045, 0.055, 0.088]), arr[..., :3])
 
     out = Image.fromarray(np.clip(arr * 255.0, 0, 255).astype(np.uint8), "RGBA")
-    out.save(os.path.join(VESPER_TEX, "Vesper_Body.png"))
+    out.save(os.path.join(VESPER_TEX, "Vesper_Body.png"), optimize=True)
 
 
 def make_outfit_fabric_textures():
-    size = 1024
+    """Generate 2048x2048 Albedo, Normal, and 4-channel MiHoYo LightMap with AAA fine diagonal micro-twill (zero grid squares)."""
+    size = 2048
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
-    # Fine technical ripstop + twill micro-weave
-    u = xx * (2.0 * math.pi / 8.0)
-    v = yy * (2.0 * math.pi / 8.0)
-    grid_x = np.cos(xx * (2.0 * math.pi / 32.0)) ** 8
-    grid_y = np.cos(yy * (2.0 * math.pi / 32.0)) ** 8
-    ripstop = np.maximum(grid_x, grid_y)
+    # Fine AAA technical ripstop & diagonal twill micro-weave (no blocky checkerboard grid seams)
+    u = xx * (2.0 * math.pi / 6.0)
+    v = yy * (2.0 * math.pi / 6.0)
+    micro_x = np.cos(xx * (2.0 * math.pi / 24.0)) ** 10
+    micro_y = np.cos(yy * (2.0 * math.pi / 24.0)) ** 10
+    ripstop = np.maximum(micro_x, micro_y)
 
-    weave = 0.5 * np.sin(u + v) + 0.35 * np.cos(u - v) + 0.45 * ripstop
-    albedo = np.clip(0.88 + weave * 0.06, 0.72, 1.0)
-    alb_rgb = np.stack([albedo, albedo, np.clip(albedo * 1.02, 0, 1)], axis=-1)
+    weave = 0.52 * np.sin(u + v) + 0.30 * np.cos(u - v) + 0.36 * ripstop
+    albedo = np.clip(0.955 + weave * 0.032, 0.86, 1.0)
+    alb_rgb = np.stack([albedo, albedo, np.clip(albedo * 1.015, 0, 1)], axis=-1)
     Image.fromarray((alb_rgb * 255.0).astype(np.uint8), "RGB").save(
-        os.path.join(VESPER_TEX, "Vesper_Outfit_Albedo.png")
+        os.path.join(VESPER_TEX, "Vesper_Outfit_Albedo.png"), optimize=True
     )
 
-    # Normal map from weave derivatives
-    dx = np.cos(u + v) * 0.16 - np.sin(u - v) * 0.12
-    dy = np.cos(u + v) * 0.16 + np.sin(u - v) * 0.12
+    # Crisp subtle diagonal weave normal map
+    dx = np.cos(u + v) * 0.12 - np.sin(u - v) * 0.09
+    dy = np.cos(u + v) * 0.12 + np.sin(u - v) * 0.09
     nz = np.ones_like(dx)
     norm = np.stack([dx, dy, nz], axis=-1)
     norm /= np.linalg.norm(norm, axis=-1, keepdims=True)
     n_rgb = np.clip(norm * 0.5 + 0.5, 0.0, 1.0)
     Image.fromarray((n_rgb * 255.0).astype(np.uint8), "RGB").save(
-        os.path.join(VESPER_TEX, "Vesper_Outfit_Normal.png")
+        os.path.join(VESPER_TEX, "Vesper_Outfit_Normal.png"), optimize=True
+    )
+
+    # 4-channel MiHoYo LightMap: R=subtle weave AO, G=silky SpecMask, B=Metal=0, A=200
+    lm_r = np.clip(0.94 + weave * 0.045, 0.84, 1.0)
+    lm_g = np.clip(0.56 + ripstop * 0.16, 0.44, 0.78)
+    lm_b = np.zeros_like(lm_r)
+    lm_a = np.full_like(lm_r, 0.78)
+    lightmap = np.stack([lm_r, lm_g, lm_b, lm_a], axis=-1)
+    Image.fromarray(np.rint(lightmap * 255.0).astype(np.uint8), "RGBA").save(
+        os.path.join(VESPER_TEX, "Vesper_Outfit_LightMap.png"), optimize=True
+    )
+
+
+def make_vesper_sneaker():
+    """Generate 1024x1024 anti-aliased ZZZ streetwear sneaker texture (u: heel->toe, v_up: outsole->collar)."""
+    size = 1024
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    u = xx / size            # 0.0 = heel, 1.0 = toe
+    v = 1.0 - yy / size      # 0.0 = bottom outsole, 1.0 = upper collar (matches Unity/glTF V)
+
+    def smoothstep(e0, e1, x):
+        t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+
+    # Ergonomic sneaker panel height boundaries in UV V space
+    mid_top = 0.37 - 0.06 * np.clip((u - 0.15) / 0.75, 0.0, 1.0) + 0.04 * np.exp(-((u - 0.92) / 0.12) ** 2)
+    outsole_top = 0.16 + 0.045 * np.exp(-((u - 0.08) / 0.10) ** 2) + 0.08 * np.exp(-((u - 0.96) / 0.08) ** 2)
+
+    navy_upper = np.array([0.14, 0.17, 0.24], dtype=np.float32)
+    dark_rubber = np.array([0.085, 0.095, 0.125], dtype=np.float32)
+    ivory_mid = np.array([0.94, 0.925, 0.885], dtype=np.float32)
+    vermilion = np.array([0.93, 0.29, 0.15], dtype=np.float32)
+    trim_silver = np.array([0.78, 0.83, 0.90], dtype=np.float32)
+
+    rgb = np.broadcast_to(navy_upper, (size, size, 3)).copy()
+
+    # Fine ballistic nylon micro-mesh weave on upper vamp
+    mesh_pat = 0.024 * np.sin(u * 2.0 * math.pi * 64.0) * np.sin(v * 2.0 * math.pi * 64.0)
+    rgb = np.clip(rgb + mesh_pat[..., None], 0.0, 1.0)
+
+    # Sculpted curved pearl-ivory lateral quarter panel + slanted strap graphic
+    q_mask = (
+        smoothstep(0.24, 0.27, u)
+        * (1.0 - smoothstep(0.67 - 0.08 * (v - 0.36), 0.70 - 0.08 * (v - 0.36), u))
+        * smoothstep(0.32, 0.35, v)
+        * (1.0 - smoothstep(0.76, 0.79, v))
+    )
+    rgb = rgb * (1.0 - q_mask[..., None]) + ivory_mid * q_mask[..., None]
+
+    # Vermilion rear heel stabilizer wrap (u < 0.28, rising along heel spine)
+    heel_edge = 0.29 - 0.07 * np.clip((v - 0.20) / 0.55, 0.0, 1.0)
+    heel_mask = (1.0 - smoothstep(heel_edge - 0.015, heel_edge + 0.015, u)) * smoothstep(0.18, 0.21, v) * (1.0 - smoothstep(0.74, 0.77, v))
+    rgb = rgb * (1.0 - heel_mask[..., None]) + vermilion * heel_mask[..., None]
+
+    # Protective dark toe mudguard wrapping toe front
+    toe_mask = smoothstep(0.73, 0.76, u) * smoothstep(0.26, 0.29, v) * (1.0 - smoothstep(0.56, 0.59, v))
+    rgb = rgb * (1.0 - toe_mask[..., None]) + dark_rubber * toe_mask[..., None]
+
+    # Sculpted ergonomic pearl-ivory athletic midsole + thin subtle shadow bevel crease
+    mid_mask = smoothstep(outsole_top - 0.012, outsole_top + 0.012, v) * (1.0 - smoothstep(mid_top - 0.012, mid_top + 0.012, v))
+    mid_shade = 0.95 + 0.05 * np.sin(((v - outsole_top) / np.maximum(0.05, mid_top - outsole_top)) * math.pi)
+    mid_crease = np.exp(-((v - (outsole_top + mid_top) * 0.50) / 0.014) ** 2) * 0.08
+    rgb = rgb * (1.0 - mid_mask[..., None]) + np.clip(ivory_mid * (mid_shade - mid_crease)[..., None], 0.0, 1.0) * mid_mask[..., None]
+
+    # Crisp thin vermilion accent pill on heel midsole
+    pill_mask = smoothstep(0.08, 0.10, u) * (1.0 - smoothstep(0.24, 0.26, u)) * smoothstep(0.19, 0.21, v) * (1.0 - smoothstep(0.27, 0.29, v))
+    rgb = rgb * (1.0 - pill_mask[..., None]) + vermilion * pill_mask[..., None]
+
+    # Lugged charcoal rubber outsole + bottom tread ribs
+    out_mask = 1.0 - smoothstep(outsole_top - 0.010, outsole_top + 0.010, v)
+    tread = 1.0 - 0.22 * (v < 0.075).astype(np.float32) * (0.5 + 0.5 * np.sin(u * 2.0 * math.pi * 22.0))
+    rgb = rgb * (1.0 - out_mask[..., None]) + (dark_rubber * tread[..., None]) * out_mask[..., None]
+
+    # Crisp dark seam borders at midsole & quarter panel + 4 brushed metallic lace eyelets along upper vamp
+    seam = np.exp(-((v - outsole_top) / 0.008) ** 2) + np.exp(-((v - mid_top) / 0.008) ** 2)
+    rgb *= (1.0 - np.clip(seam, 0.0, 1.0)[..., None] * 0.45)
+    for k in range(4):
+        eu = 0.44 + k * 0.068
+        ev = 0.72 - k * 0.042
+        dist = np.sqrt(((u - eu) / 0.014) ** 2 + ((v - ev) / 0.016) ** 2)
+        eyelet = np.exp(-np.maximum(0.0, dist - 0.55) ** 2 * 6.0) * (1.0 - np.exp(-dist * dist * 8.0))
+        rgb = rgb * (1.0 - eyelet[..., None] * 0.85) + trim_silver * (eyelet[..., None] * 0.85)
+
+    rgba = np.dstack([np.clip(rgb, 0.0, 1.0), np.ones((size, size), dtype=np.float32)])
+    Image.fromarray((rgba * 255.0).astype(np.uint8), "RGBA").save(
+        os.path.join(VESPER_TEX, "Vesper_Sneaker.png"), optimize=True
     )
 
 
@@ -335,11 +538,14 @@ def make_holo_banner():
 
 
 def main():
+    make_vesper_face_sdf()
+    make_vesper_toon_ramp()
     make_vesper_face()
     make_vesper_eye_iris()
     make_vesper_hair()
     make_vesper_body()
     make_outfit_fabric_textures()
+    make_vesper_sneaker()
 
     draw_industrial_sign(
         "Sign_NeonHarbor.png", 1024, 512,

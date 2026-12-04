@@ -27,8 +27,20 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _FaceSDFTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LightMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 5324357561621843698, guid: a7c4d1dfdaa7048b88925f25956fe0d9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RampTex:
+        m_Texture: {fileID: 2800000, guid: 2f6d3e15cbcd64763ae9acfcb8012b81, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
@@ -43,19 +55,25 @@ Material:
     - _Metallic: 0
     - _Mode: 0
     - _OutlineWidth: 0
-    - _RimPower: 4.4
+    - _RimPower: 3.6
     - _RimStrength: 0
     - _ShadeSoftness: 0.18
     - _ShadeThreshold: -0.05
     - _Smoothness: 0.1
+    - _UseFaceSDF: 0
+    - _UseLightMap: 0
+    - _UseRampMap: 0
+    - _UseVertexAO: 0
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
+    - _HeadForward: {r: 0, g: 0, b: 1, a: 0}
+    - _HeadRight: {r: 1, g: 0, b: 0, a: 0}
     - _MidColor: {r: 0.8404, g: 0.8152, b: 0.8488, a: 1}
-    - _OutlineColor: {r: 0.08, g: 0.06, b: 0.14, a: 1}
-    - _RimColor: {r: 0.884, g: 0.8898, b: 0.8724, a: 1}
+    - _OutlineColor: {r: 0.14, g: 0.12, b: 0.22, a: 1}
+    - _RimColor: {r: 1, g: 1, b: 1, a: 1}
     - _SSSColor: {r: 0.95, g: 0.41999996, b: 0.37999994, a: 1}
     - _ShadeColor: {r: 0.62, g: 0.56, b: 0.64, a: 1}
-    - _SpecularColor: {r: 0.92, g: 0.92, b: 0.89, a: 1}
+    - _SpecularColor: {r: 1, g: 0.96, b: 0.88, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

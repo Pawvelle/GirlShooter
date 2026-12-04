@@ -15,7 +15,7 @@ static class HarborDaylightBake
 
     public static void Bake(Transform district, Light sun)
     {
-        var scratch = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        var scratch = EditorSceneManager.NewPreviewScene();
         var backfaces = Physics.queriesHitBackfaces;
         Physics.queriesHitBackfaces = true;
         const int sampleLayer = 31;
@@ -98,7 +98,7 @@ static class HarborDaylightBake
         finally
         {
             Physics.queriesHitBackfaces = backfaces;
-            EditorSceneManager.CloseScene(scratch, true);
+            EditorSceneManager.ClosePreviewScene(scratch);
         }
     }
 }

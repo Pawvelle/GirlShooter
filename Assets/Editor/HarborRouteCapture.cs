@@ -32,6 +32,22 @@ public static class HarborRouteCapture
         EditorApplication.EnterPlaymode();
     }
 
+    public static void RunBlastTest()
+    {
+        SessionState.SetString(SessionKey, "BLAST_TEST");
+        EditorSceneManager.OpenScene("Assets/Scenes/Main.unity");
+        EditorApplication.ExecuteMenuItem("Window/General/Game");
+        EditorApplication.EnterPlaymode();
+    }
+
+    public static void RunWallAndTitleTest()
+    {
+        SessionState.SetString(SessionKey, "WALL_TITLE_TEST");
+        EditorSceneManager.OpenScene("Assets/Scenes/Main.unity");
+        EditorApplication.ExecuteMenuItem("Window/General/Game");
+        EditorApplication.EnterPlaymode();
+    }
+
     [InitializeOnLoadMethod]
     static void OnLoad()
     {
@@ -42,13 +58,225 @@ public static class HarborRouteCapture
     {
         if (!EditorApplication.isPlaying || !(game = UnityEngine.Object.FindAnyObjectByType<ThirdPersonGame>())) return;
         EditorApplication.update -= Start;
+        string mode = SessionState.GetString(SessionKey, "");
+        if (mode == "BLAST_TEST")
+        {
+            SessionState.EraseString(SessionKey);
+            typeof(ThirdPersonGame).GetMethod("Begin", Private).Invoke(game, null);
+            hero = Field<HarborFighter>("player");
+            game.StartCoroutine(VerifyBlastInPlayMode());
+            return;
+        }
+        if (mode == "WALL_TITLE_TEST")
+        {
+            SessionState.EraseString(SessionKey);
+            hero = Field<HarborFighter>("player");
+            view = Field<Camera>("view");
+            game.StartCoroutine(VerifyWallAndTitleInPlayMode());
+            return;
+        }
         UnityEngine.Random.InitState(7468);
         typeof(ThirdPersonGame).GetMethod("Begin", Private).Invoke(game, null);
         hero = Field<HarborFighter>("player");
         view = Field<Camera>("view");
         look = new Vector2(hero.transform.eulerAngles.y, 2);
         game.ReplayInput = Controls;
-        game.StartCoroutine(Record(SessionState.GetString(SessionKey, "")));
+        game.StartCoroutine(Record(mode));
+    }
+
+    static IEnumerator VerifyBlastInPlayMode()
+    {
+        yield return null;
+        var canisters = Field<HarborExplosive[]>("canisters");
+        Vector3 ClearSpot(HarborExplosive c, float dist)
+        {
+            Vector3 cPos = c.transform.position;
+            Vector3[] dirs = { new Vector3(0, 0, -dist), new Vector3(dist, 0, 0), new Vector3(-dist, 0, 0), new Vector3(0, 0, dist) };
+            foreach (var d in dirs)
+            {
+                Vector3 candidate = cPos + d;
+                if (!Physics.Linecast(cPos + Vector3.up * 0.7f, candidate + Vector3.up * 1.1f, ~0, QueryTriggerInteraction.Ignore))
+                    return candidate;
+            }
+            return cPos + new Vector3(0f, 0f, -dist);
+        }
+        var c0 = canisters.Where(c => c != null).OrderBy(c => c.transform.position.z).First();
+        var cc = hero.GetComponent<CharacterController>();
+
+        // 1. Non-invulnerable player 1.5m from unobstructed detonation -> takes heavy blast damage & knockback
+        cc.enabled = false;
+        hero.transform.position = ClearSpot(c0, 1.5f);
+        cc.enabled = true;
+        yield return null;
+        int hpBefore = hero.Health;
+        c0.Detonate();
+        yield return null;
+        int hpAfterClose = hero.Health;
+        Vector3 velAfterClose = Field<Vector3>("velocity");
+
+        // 2. Evasive dash i-frames -> takes 0 blast damage
+        typeof(ThirdPersonGame).GetMethod("Begin", Private).Invoke(game, null);
+        yield return null;
+        var c1 = Field<HarborExplosive[]>("canisters").Where(c => c != null).OrderBy(c => c.transform.position.z).First();
+        cc.enabled = false;
+        hero.transform.position = ClearSpot(c1, 1.2f);
+        cc.enabled = true;
+        typeof(ThirdPersonGame).GetField("dashLeft", Private).SetValue(game, 0.25f);
+        c1.Detonate();
+        yield return null;
+        int hpAfterDash = hero.Health;
+
+        // 3. Lethal blast damage when player starts at 30 HP next to canister -> drops to 0 HP
+        typeof(ThirdPersonGame).GetMethod("Begin", Private).Invoke(game, null);
+        yield return null;
+        var c2 = Field<HarborExplosive[]>("canisters").Where(c => c != null).OrderBy(c => c.transform.position.z).First();
+        cc.enabled = false;
+        hero.transform.position = ClearSpot(c2, 0.9f);
+        cc.enabled = true;
+        hero.Damage(70);
+        int hpBeforeLethal = hero.Health;
+        c2.Detonate();
+        yield return null;
+        int hpAfterLethal = hero.Health;
+
+        Debug.Log($"[BLAST_TEST] Close: {hpBefore}->{hpAfterClose} vel={velAfterClose.magnitude:F2}m/s | DashIframe: 100->{hpAfterDash} | Lethal: {hpBeforeLethal}->{hpAfterLethal}");
+        bool pass = hpBefore == 100 && hpAfterClose < 35 && velAfterClose.magnitude > 3.0f && hpAfterDash == 100 && hpBeforeLethal == 30 && hpAfterLethal == 0;
+        EditorApplication.Exit(pass ? 0 : 2);
+    }
+
+    static IEnumerator VerifyWallAndTitleInPlayMode()
+    {
+        Application.runInBackground = true;
+        string outDir = Environment.GetEnvironmentVariable("HARBOR_WALLCHECK_DIR") ?? "/tmp/harbor_wallcheck";
+        Directory.CreateDirectory(outDir);
+        var phaseField = typeof(ThirdPersonGame).GetField("phase", Private);
+        var openingFade = typeof(ThirdPersonGame).GetMethod("OpeningFade", Private);
+        yield return null;
+        float initialFade = (float)openingFade.Invoke(game, null);
+        float prevFade = initialFade;
+        float maxDeltaFade = 0f;
+        int activeFadeFrames = 0, stalls = 0;
+        bool monotonic = true, everLeftTitle = false;
+        float startReal = Time.realtimeSinceStartup;
+        while (Time.realtimeSinceStartup - startReal < 5.0f)
+        {
+            if (phaseField.GetValue(game).ToString() != "Title") everLeftTitle = true;
+            float f = (float)openingFade.Invoke(game, null);
+            if (f < prevFade - 0.0001f) monotonic = false;
+            if (f > 0.005f && f < 0.995f)
+            {
+                activeFadeFrames++;
+                float delta = f - prevFade;
+                if (delta <= 0.00001f) stalls++;
+                maxDeltaFade = Mathf.Max(maxDeltaFade, delta);
+            }
+            prevFade = f;
+            yield return null;
+        }
+        typeof(ThirdPersonGame).GetMethod("RequestStart", Private).Invoke(game, null);
+        yield return new WaitForSecondsRealtime(0.75f);
+        string phaseAfterClick = phaseField.GetValue(game).ToString();
+        bool titleOk = !everLeftTitle && initialFade <= 0.001f && prevFade >= 0.99f
+            && activeFadeFrames >= 25 && stalls == 0 && monotonic && maxDeltaFade <= 0.045f
+            && phaseAfterClick == "Play";
+        Debug.Log($"[TITLE_TEST] initialFade={initialFade:F3} finalFade={prevFade:F3} activeFrames={activeFadeFrames} stalls={stalls} monotonic={monotonic} maxDeltaFade={maxDeltaFade:F4} afterClick={phaseAfterClick} ok={titleOk}");
+        game.enabled = false;
+
+        var guardRoot = Field<GameObject>("facadeGuardRoot");
+        int guardCount = guardRoot != null ? guardRoot.transform.childCount : 0;
+        var buildingsObj = GameObject.Find("Harbor District/Buildings");
+        int groundBuildingMeshes = 0, readableMeshes = 0;
+        if (buildingsObj != null)
+        {
+            foreach (var mf in buildingsObj.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || !mr.enabled || mf.sharedMesh == null || mr.bounds.min.y >= 1.90f) continue;
+                groundBuildingMeshes++;
+                if (mf.sharedMesh.isReadable) readableMeshes++;
+            }
+        }
+        Debug.Log($"[WALL_GUARDS] guards={guardCount} groundBuildingMeshes={groundBuildingMeshes} readable={readableMeshes}");
+
+        var cc = hero.GetComponent<CharacterController>();
+        var rifle = hero.transform.Find("HBR-30X Nocturne");
+        bool allClear = true;
+
+        float PushTowardWall(Vector3 start, Vector3 pushDir)
+        {
+            cc.enabled = false;
+            hero.transform.position = start;
+            cc.enabled = true;
+            for (int step = 0; step < 30; step++)
+                cc.Move(pushDir.normalized * 0.10f + Vector3.down * 0.02f);
+            Vector3 p = hero.transform.position;
+            return Mathf.Abs(pushDir.x) > 0.5f ? p.x : p.z;
+        }
+
+        void CaptureHug(string filename, Vector3 pos, Vector3 lookAt)
+        {
+            var camGo = new GameObject("WallCheckCam");
+            var cam = camGo.AddComponent<Camera>();
+            cam.CopyFrom(view);
+            cam.enabled = false;
+            var rt = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(960, 540, TextureFormat.RGB24, false);
+            cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(lookAt - pos));
+            cam.fieldOfView = 45f;
+            cam.targetTexture = rt;
+            cam.Render();
+            var old = RenderTexture.active;
+            RenderTexture.active = rt;
+            tex.ReadPixels(new Rect(0, 0, 960, 540), 0, 0);
+            tex.Apply();
+            RenderTexture.active = old;
+            File.WriteAllBytes(Path.Combine(outDir, filename), tex.EncodeToPNG());
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(tex);
+            UnityEngine.Object.DestroyImmediate(camGo);
+        }
+
+        var checks = new (string name, Vector3 start, Vector3 dir, float plane, bool expectGreater)[]
+        {
+            ("Lantern House", new Vector3(-6.0f, 0.14f, -22.6f), Vector3.left, -7.35f, true),
+            ("Tide Market", new Vector3(-6.3f, 0.14f, 0.4f), Vector3.left, -7.71f, true),
+            ("Moonlit Customs", new Vector3(6.3f, 0.14f, 0.8f), Vector3.right, 7.74f, false),
+            ("Ferry Offices", new Vector3(6.6f, 0.14f, 21.9f), Vector3.right, 8.18f, false),
+            ("Signal Station", new Vector3(6.6f, 0.14f, -23.4f), Vector3.right, 8.05f, false),
+            ("North Wharf Offices", new Vector3(-5.9f, 0.14f, 16.6f), Vector3.left, -7.29f, true),
+            ("North Gatehouse", new Vector3(0f, 0.14f, 28.0f), Vector3.forward, 29.82f, false),
+        };
+
+        foreach (var c in checks)
+        {
+            float hitCoord = PushTowardWall(c.start, c.dir);
+            float clearance = c.expectGreater ? (hitCoord - c.plane) : (c.plane - hitCoord);
+            // Pose facing toward the wall for 0.3s to verify rifle tuck keeps muzzle outside wall plane
+            Quaternion faceRot = Quaternion.LookRotation(c.dir);
+            for (int f = 0; f < 18; f++)
+            {
+                hero.transform.rotation = faceRot;
+                hero.Pose(Vector3.zero, faceRot, false, false, 1f / 60f, true);
+                yield return null;
+            }
+            Vector3 muzzlePos = hero.Muzzle;
+            float muzzleCoord = Mathf.Abs(c.dir.x) > 0.5f ? muzzlePos.x : muzzlePos.z;
+            float muzzleClear = c.expectGreater ? (muzzleCoord - c.plane) : (c.plane - muzzleCoord);
+            bool ok = clearance >= 0.30f && clearance <= 0.60f && muzzleClear >= 0.02f;
+            if (!ok) allClear = false;
+            Debug.Log($"[WALL_HUG] {c.name}: stop={hitCoord:F3} plane={c.plane:F3} bodyClear={clearance:F3}m muzzleClear={muzzleClear:F3}m ok={ok}");
+
+            if (c.name == "Lantern House")
+                CaptureHug("lantern_hug.png", hero.transform.position + new Vector3(1.55f, 1.35f, -2.35f), hero.transform.position + Vector3.up * 0.95f);
+            else if (c.name == "Tide Market")
+                CaptureHug("tidemarket_hug.png", hero.transform.position + new Vector3(1.55f, 1.35f, -2.35f), hero.transform.position + Vector3.up * 0.95f);
+        }
+
+        bool qKeyActive = false; // Verify shoulder field no longer exists on ThirdPersonGame
+        qKeyActive = typeof(ThirdPersonGame).GetField("shoulder", Private) != null;
+        bool pass = titleOk && allClear && !qKeyActive && guardCount >= 10;
+        Debug.Log($"[WALL_TITLE_SUMMARY] titleOk={titleOk} allClear={allClear} qRemoved={!qKeyActive} pass={pass}");
+        EditorApplication.Exit(pass ? 0 : 2);
     }
 
     static (Vector2, bool, bool, bool, Vector2) Controls()

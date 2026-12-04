@@ -98,21 +98,21 @@ public static partial class HarborStage
         public void Build()
         {
             concrete = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Env/AnimeTown/Textures/concrete.png");
-            asphalt = TexturedStreet("Street · asphalt", "asphalt_02", "#64666A", new Vector2(21f, 22f), .19f);
-            asphalt.SetFloat("_Glossiness", .15f);
+            asphalt = TexturedStreet("Street · asphalt", "asphalt_02", "#2B3038", new Vector2(21f, 22f), .26f);
+            asphalt.SetFloat("_Glossiness", .34f);
             asphalt.SetFloat("_WorldUVScale", .72f);
             asphalt.SetFloat("_Variation", .36f);
-            sidewalk = TexturedStreet("Street · paving", "concrete_pavement_02", "#A09B90", new Vector2(12.8f, 8.1f), .23f);
-            sidewalk.SetFloat("_Glossiness", .22f);
+            sidewalk = TexturedStreet("Street · paving", "concrete_pavement_02", "#9A9488", new Vector2(12.8f, 8.1f), .30f);
+            sidewalk.SetFloat("_Glossiness", .25f);
 
-            apronAsphalt = TexturedStreet("Pier04/South apron asphalt", "asphalt_02", "#979994", Vector2.one, .38f);
-            apronAsphalt.SetFloat("_Glossiness", .14f);
+            apronAsphalt = TexturedStreet("Pier04/South apron asphalt", "asphalt_02", "#3B4048", Vector2.one, .38f);
+            apronAsphalt.SetFloat("_Glossiness", .30f);
             apronAsphalt.SetFloat("_WorldUVScale", .72f);
-            apronAsphalt.SetFloat("_Variation", .25f);
-            apronAsphalt.SetFloat("_AlbedoStrength", .78f);
+            apronAsphalt.SetFloat("_Variation", .32f);
+            apronAsphalt.SetFloat("_AlbedoStrength", .86f);
             apronPaving = TexturedStreet("Pier04/South apron paving", "concrete_pavement_02",
-                "#C1B9A4", new Vector2(12.8f, 8.1f), .35f);
-            apronPaving.SetFloat("_Glossiness", .22f);
+                "#A69E8C", new Vector2(12.8f, 8.1f), .36f);
+            apronPaving.SetFloat("_Glossiness", .24f);
 
             wall = Material("Facade · concrete", "#A49D8C", .19f, 0f, concrete, 2f);
             wall.SetFloat("_Weathering", .10f);
@@ -131,7 +131,7 @@ public static partial class HarborStage
                 water = new Material(Shader.Find("GirlShooter/Harbor Water"));
                 AssetDatabase.CreateAsset(water, waterPath);
             }
-            water.color = Hex("#49838D");
+            water.color = Hex("#114B5C");
             EditorUtility.SetDirty(water);
             wood = Material("Street · cedar", "#725245", 0.36f, 0f,
                 AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Env/AnimeTown/Textures/wood.png"), 2f);
@@ -514,21 +514,67 @@ public static partial class HarborStage
                 StreetLamp(5.92f, z + 1.2f);
             }
 
-            // Overhead draped utility catenary cables across Pier Avenue
+            // Overhead 3-wire ZZZ Sixth-Street catenary powerline bundles, pole cross-arms & sidewalk feeders
             foreach (float cz in new[] { -18.2f, -4.8f, 7.2f, 18.4f })
             {
-                const int segs = 10;
-                for (int s = 0; s < segs; s++)
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    float t0 = s / (float)segs;
-                    float t1 = (s + 1) / (float)segs;
-                    float x0 = Mathf.Lerp(-5.85f, 5.85f, t0);
-                    float x1 = Mathf.Lerp(-5.85f, 5.85f, t1);
-                    float y0 = 5.45f - 0.55f * Mathf.Sin(t0 * Mathf.PI);
-                    float y1 = 5.45f - 0.55f * Mathf.Sin(t1 * Mathf.PI);
-                    BoxBeam(props, "Overhead power cable", new Vector3(x0, y0, cz), new Vector3(x1, y1, cz + 0.12f), 0.024f, dark);
+                    Box(props, "Utility pole cross-arm", new Vector3(side * 5.85f, 5.42f, cz),
+                        new Vector3(0.11f, 0.12f, 0.96f), metal);
+                    for (int ins = -1; ins <= 1; ins++)
+                        Cylinder(props, "Ceramic line insulator", new Vector3(side * 5.85f, 5.51f, cz + ins * 0.34f),
+                            0.06f, 0.09f, white, Quaternion.identity);
+                }
+
+                for (int wire = 0; wire < 3; wire++)
+                {
+                    float zOff = (wire - 1) * 0.34f;
+                    float sag = wire == 1 ? 0.62f : 0.48f;
+                    const int segs = 10;
+                    for (int s = 0; s < segs; s++)
+                    {
+                        float t0 = s / (float)segs;
+                        float t1 = (s + 1) / (float)segs;
+                        float x0 = Mathf.Lerp(-5.85f, 5.85f, t0);
+                        float x1 = Mathf.Lerp(-5.85f, 5.85f, t1);
+                        float y0 = 5.52f - sag * Mathf.Sin(t0 * Mathf.PI);
+                        float y1 = 5.52f - sag * Mathf.Sin(t1 * Mathf.PI);
+                        BoxBeam(props, "Overhead power cable", new Vector3(x0, y0, cz + zOff), new Vector3(x1, y1, cz + zOff), 0.020f, dark);
+                    }
                 }
             }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float[] poles = { -18.2f, -4.8f, 7.2f, 18.4f };
+                for (int p = 0; p < poles.Length - 1; p++)
+                {
+                    for (int s = 0; s < 6; s++)
+                    {
+                        float t0 = s / 6f, t1 = (s + 1) / 6f;
+                        float z0 = Mathf.Lerp(poles[p], poles[p + 1], t0);
+                        float z1 = Mathf.Lerp(poles[p], poles[p + 1], t1);
+                        float y0 = 5.52f - 0.36f * Mathf.Sin(t0 * Mathf.PI);
+                        float y1 = 5.52f - 0.36f * Mathf.Sin(t1 * Mathf.PI);
+                        BoxBeam(props, "Longitudinal feeder line", new Vector3(side * 5.85f, y0, z0), new Vector3(side * 5.85f, y1, z1), 0.018f, dark);
+                    }
+                }
+            }
+
+            // Lantern House warm hanging cafe lanterns & practical glow under green awning (zero colliders)
+            for (int i = 0; i < 4; i++)
+            {
+                float lz = -25.4f + i * 1.95f;
+                var lantern = NewGroup("Canteen cafe lantern", props, new Vector3(-6.28f, 2.74f, lz));
+                Box(lantern, "Lantern cord", new Vector3(0f, 0.24f, 0f), new Vector3(0.02f, 0.42f, 0.02f), dark);
+                Cylinder(lantern, "Lantern opal shade", Vector3.zero, 0.22f, 0.28f, amber, Quaternion.identity);
+                Cylinder(lantern, "Lantern cap", new Vector3(0f, 0.14f, 0f), 0.25f, 0.05f, dark, Quaternion.identity);
+                if (i == 1 || i == 2)
+                    NightLight(lantern, "Canteen warm lantern spill", new Vector3(0.35f, -0.15f, 0f),
+                        LightType.Point, "#FFB35C", 2.6f, 6.5f);
+            }
+            // Warm practical arcade pools glowing inside deep cool afternoon shadows (Sixth Street style)
+            NightLight(props, "Market warm arcade spill", new Vector3(-6.2f, 2.6f, 0.4f), LightType.Point, "#FFB35C", 2.4f, 6.5f);
+            NightLight(props, "Market warm customs spill", new Vector3(6.2f, 2.6f, 1.0f), LightType.Point, "#FFBE72", 2.1f, 6.5f);
 
             // Glowing Anime Vending Machines & Holo Kiosks along sidewalks
             Vector3[] vendingPos = {
@@ -545,7 +591,7 @@ public static partial class HarborStage
                 PierModel(station, "Day Shift Vending", Vector3.zero, Quaternion.Euler(0f, 180f, 0f));
                 SolidVolume(station, "Vending collision", new Vector3(0f, 1.0f, 0f), new Vector3(1.1f, 2.0f, 0.72f));
                 NightLight(station, "Vending practical spill", new Vector3(0f, 1.15f, -0.75f),
-                    LightType.Point, i % 2 == 0 ? "#C8DEF0" : "#FFE4C0", 0.85f, 4.5f);
+                    LightType.Point, i % 2 == 0 ? "#C8DEF0" : "#FFE4C0", 0.85f, 4.5f).renderMode = LightRenderMode.ForceVertex;
             }
 
             Vector3[] kioskPos = {
@@ -559,7 +605,7 @@ public static partial class HarborStage
                     kioskPos[i], Quaternion.Euler(0f, kioskPos[i].x < 0f ? -85f : 85f, 0f), Vector3.one);
                 SolidVolume(k.transform, "Kiosk collision", new Vector3(0f, 1.1f, 0f), new Vector3(0.88f, 2.2f, 0.42f));
                 NightLight(k.transform, "Kiosk glow", new Vector3(0f, 1.3f, 0f),
-                    LightType.Point, "#C8DEF0", 0.85f, 4.5f);
+                    LightType.Point, "#C8DEF0", 0.85f, 4.5f).renderMode = LightRenderMode.ForceVertex;
             }
 
             Planter(-6.35f, -28.4f);
@@ -690,20 +736,41 @@ public static partial class HarborStage
             vessel.localScale = new Vector3(1.18f, 1.09f, 1.18f);
             PierModel(quays, "Pier Service Ferry", new Vector3(-22.5f, -1f, -47.1f),
                 Quaternion.Euler(0f, 154f, 0f));
+
+            // Dress North Ferry Quay deck cleanly in open quay space between Ferry Works Hall and Dock Crane (zero colliders!)
+            var quayDressing = NewGroup("North ferry quay dressing", quays, Vector3.zero);
+            PierModel(quayDressing, "Pier Freight Container", new Vector3(9.4f, 0.25f, 40.2f), Quaternion.Euler(0f, 8f, 0f), true);
+            PierModel(quayDressing, "Pier Freight Container", new Vector3(9.4f, 2.83f, 40.2f), Quaternion.Euler(0f, 8f, 0f), false);
+            PierModel(quayDressing, "Pier Freight Container", new Vector3(12.2f, 0.25f, 41.0f), Quaternion.Euler(0f, 8f, 0f), false);
+            PierModel(quayDressing, "Port Freight Chest", new Vector3(13.8f, 0.25f, 44.6f), Quaternion.Euler(0f, -15f, 0f));
+            var hazardQuay = Material("Quay · edge caution yellow", "#D49428", .36f);
+            for (int h = -8; h <= 8; h++)
+            {
+                var stripe = Box(quayDressing, "Quay edge chevron", new Vector3(h * 1.95f + 4.5f, 0.24f, 48.2f),
+                    new Vector3(0.45f, 0.02f, 0.65f), h % 2 == 0 ? hazardQuay : dark);
+                stripe.localRotation = Quaternion.Euler(0f, 32f, 0f);
+            }
+
             foreach (int shore in new[] { -1, 1 })
             {
-                var island = PierModel(backdrop, "Pier Quay Deck", new Vector3(0f,-.91f,shore*79f), Quaternion.identity);
-                island.localScale = new Vector3(7.4f,1f,1.43f);
+                var island = PierModel(backdrop, "Pier Quay Deck", new Vector3(0f,-.91f,shore*95f), Quaternion.identity);
+                island.localScale = new Vector3(9.4f,1f,1.43f);
             }
+
+            // ZZZ New Eridu distant metropolis: newly remodeled multi-tier Blender megastructures + aviation beacons (zero colliders)
+            var skyBeacon = Glow("Skyline · beacon amber", "#FFB866", 2.2f);
             var skylineRandom = new System.Random(7091);
             for (int i = 0; i < 34; i++)
             {
                 float x = -97f + 6f * i;
-                float h = 7f + (float)skylineRandom.NextDouble() * 28f;
-                float z = (i % 2 == 0 ? 1f : -1f) * (68f + (float)skylineRandom.NextDouble() * 19f);
-                var tower = PierModel(backdrop, i % 4 == 0 ? "Quay Skyline Survey" : "Quay Skyline Terrace",
-                    new Vector3(x,-1f,z), Quaternion.Euler(0f, i % 3 == 1 ? 90f : 0f, 0f));
-                tower.localScale = new Vector3(1f + (i % 3 - 1) * .21f, h / 10f, 1f);
+                float h = 9f + (float)skylineRandom.NextDouble() * 31f;
+                float z = (i % 2 == 0 ? 1f : -1f) * (82f + (float)skylineRandom.NextDouble() * 24f);
+                var tower = PierModel(backdrop, i % 3 == 0 ? "Quay Skyline Survey" : "Quay Skyline Terrace",
+                    new Vector3(x, -1f, z), Quaternion.Euler(0f, i % 3 == 1 ? 90f : 0f, 0f));
+                float scaleY = h / 10f;
+                tower.localScale = new Vector3(1.05f + (i % 3 - 1) * .20f, scaleY, 1.05f);
+                if (i % 4 == 0)
+                    Box(tower, "Aviation beacon", new Vector3(0.43f, 13.3f, 0.9f), new Vector3(0.28f, 0.28f, 0.28f), skyBeacon);
             }
             Crane(-15f, 46f, 1f);
             Crane(18f, 51f, -1f);

@@ -39,6 +39,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _RoadWear:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SurfaceMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -49,6 +53,7 @@ Material:
     - _BumpScale: 0.6
     - _GlossMapScale: 0.75
     - _Glossiness: 0.27
+    - _MeshOcclusion: 0
     - _Metallic: 0.06
     - _OcclusionStrength: 0.6
     - _UseMask: 0

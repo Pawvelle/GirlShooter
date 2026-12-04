@@ -21,9 +21,13 @@ public sealed partial class ThirdPersonGame
 
     const string OpeningTitle = "Harbor Night Patrol";
     const float OpeningFontSize = 49f * .75f;
+    const float OpeningHoldBlack = 0.45f;
+    const float OpeningFadeInDuration = 2.85f;
+    const float OpeningExitDuration = 0.55f;
 
     readonly Dictionary<(int, bool, TextAnchor), GUIStyle> type = new Dictionary<(int, bool, TextAnchor), GUIStyle>();
-    float titleOpened, titleElapsed, titleLastTick, openingExitAt = -1f, roundRevealedAt;
+    int titleSettleFrames, titleTotalSettleFrames;
+    float titleElapsed, openingExitAt = -1f, openingExitElapsed, roundRevealedAt;
     float roundTime, hitNoticeUntil, shownHealth = 1f;
     int firedRounds, landedRounds;
     float mouseScale = 1f;
@@ -32,8 +36,10 @@ public sealed partial class ThirdPersonGame
 
     GUIStyle openingStyle;
     GUIContent[] openingGlyphs;
+    Rect[] openingGlyphRects;
     readonly float[] openingGlyphOffsets = new float[OpeningTitle.Length];
-    float openingOpticalCenter;
+    float openingOpticalCenter, openingCachedWidth, openingCachedHeight;
+    int openingCachedSize;
     static Texture2D softRibbonTex;
 
     public void ConfigurePresentation(Font labels, Font title, Font opening, Texture2D portrait)
@@ -66,40 +72,47 @@ public sealed partial class ThirdPersonGame
         GUI.matrix = matrix;
     }
 
+    static float SmootherStep(float t)
+    {
+        t = Mathf.Clamp01(t);
+        return t * t * t * (t * (t * 6f - 15f) + 10f);
+    }
+
+    float OpeningFade()
+    {
+        float u = Mathf.Clamp01((titleElapsed - OpeningHoldBlack) / OpeningFadeInDuration);
+        float fade = Mathf.Pow(SmootherStep(u), 1.45f);
+        if (openingExitAt >= 0f)
+        {
+            float e = Mathf.Clamp01(openingExitElapsed / OpeningExitDuration);
+            fade *= Mathf.Pow(1f - SmootherStep(e), 1.25f);
+        }
+        return fade;
+    }
+
     void DrawTitle(float w, float h, float scale)
     {
         var screen = new Rect(0f, 0f, w, h);
         Fill(screen, Color.black);
         if (Event.current.type == EventType.Repaint)
         {
-            float now = Time.unscaledTime;
-            if (titleLastTick > 0f)
-                titleElapsed += Mathf.Min(0.035f, Mathf.Max(0f, now - titleLastTick));
-            titleLastTick = now;
+            int size = Mathf.Max(1, Mathf.RoundToInt(OpeningFontSize * scale));
+            PrepareOpeningTitle(Screen.width, Screen.height, size);
+            float fade = OpeningFade();
+            if (fade > 0.001f)
+            {
+                Matrix4x4 matrix = GUI.matrix;
+                GUI.matrix = Matrix4x4.identity;
+                openingStyle.normal.textColor = Tint(OpeningInk, fade);
+                for (int i = 0; i < openingGlyphs.Length; i++)
+                    GUI.Label(openingGlyphRects[i], openingGlyphs[i], openingStyle);
+                GUI.matrix = matrix;
+            }
         }
-        float elapsed = Mathf.Max(titleElapsed, Mathf.Min(0.4f, Time.unscaledTime - titleOpened));
-        float exitFade = 1f;
-        if (openingExitAt >= 0f)
-            exitFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - openingExitAt) / .42f));
-
-        if (Event.current.type == EventType.Repaint)
-        {
-            Matrix4x4 matrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.identity;
-            DrawOpeningTitle(Screen.width, Screen.height, Mathf.Max(1, Mathf.RoundToInt(OpeningFontSize * scale)), elapsed, exitFade);
-            GUI.matrix = matrix;
-        }
-        if (elapsed > 2.65f && openingExitAt < 0f)
-        {
-            float invite = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 2.65f) / 0.85f));
-            float pulse = 0.72f + 0.28f * Mathf.Sin((elapsed - 2.65f) * 2.2f);
-            Type(new Rect(w * .5f - 200f, h * .88f, 400f, 26f), "Press Enter", 14,
-                Tint(Ivory, .58f * invite * pulse), true, TextAnchor.MiddleCenter);
-        }
-        if (GUI.Button(screen, GUIContent.none, GUIStyle.none)) RequestStart();
+        if (GUI.Button(screen, GUIContent.none, GUIStyle.none) && titleElapsed >= OpeningHoldBlack) RequestStart();
     }
 
-    void DrawOpeningTitle(float width, float height, int size, float elapsed, float exitFade)
+    void PrepareOpeningTitle(float width, float height, int size)
     {
         if (openingStyle == null)
         {
@@ -112,11 +125,17 @@ public sealed partial class ThirdPersonGame
                 clipping = TextClipping.Overflow
             };
             openingGlyphs = new GUIContent[OpeningTitle.Length];
+            openingGlyphRects = new Rect[OpeningTitle.Length];
             for (int i = 0; i < openingGlyphs.Length; i++)
                 openingGlyphs[i] = new GUIContent(OpeningTitle[i].ToString());
         }
 
-        if (openingStyle.fontSize != size)
+        if (openingCachedSize == size
+            && Mathf.Approximately(openingCachedWidth, width)
+            && Mathf.Approximately(openingCachedHeight, height))
+            return;
+
+        if (openingCachedSize != size)
         {
             openingStyle.fontSize = size;
             openingFont.RequestCharactersInTexture(OpeningTitle, size, FontStyle.Normal);
@@ -131,51 +150,36 @@ public sealed partial class ThirdPersonGame
                 {
                     var previous = openingGlyphs[i - 1];
                     var pair = new GUIContent(previous.text + letter.text);
-                    float pairWidth = openingStyle.CalcSize(pair).x - openingStyle.CalcSize(previous).x - advance;
-                    pen += pairWidth;
+                    pen += openingStyle.CalcSize(pair).x - openingStyle.CalcSize(previous).x - advance;
                 }
                 openingGlyphOffsets[i] = pen;
-                if (openingFont.GetCharacterInfo(OpeningTitle[i], out var glyph, size, FontStyle.Normal))
+                if (OpeningTitle[i] != ' ' && openingFont.GetCharacterInfo(OpeningTitle[i], out var glyph, size, FontStyle.Normal))
                 {
-                    if (glyph.maxX > glyph.minX)
-                    {
-                        left = Mathf.Min(left, pen + glyph.minX);
-                        right = Mathf.Max(right, pen + glyph.maxX);
-                    }
-                    pen += glyph.advance;
+                    left = Mathf.Min(left, pen + glyph.minX);
+                    right = Mathf.Max(right, pen + glyph.maxX);
                 }
-                else pen += advance;
+                pen += advance + size * .01f;
             }
             openingOpticalCenter = float.IsInfinity(left) ? pen * .5f : (left + right) * .5f;
         }
 
-        float startX = Mathf.Round(width * .5f - openingOpticalCenter);
-        float centerY = height * .5f;
-        float glyphSpan = Mathf.Max(1f, openingOpticalCenter * 2f);
-        float lineP = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 1.1f) / 0.90f)) * exitFade;
-        if (lineP > 0.005f)
-        {
-            float ruleW = glyphSpan * 0.72f * lineP;
-            DrawRibbon(new Rect(width * .5f - ruleW * 0.5f, centerY + size * 0.62f, ruleW, 1.5f),
-                new Color(Amber.r, Amber.g, Amber.b, 0.55f * lineP));
-        }
-
-        for (int i = 0; i < openingGlyphs.Length; i++)
-        {
-            float glyphStart = 0.42f + i * 0.052f;
-            float glyphFade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - glyphStart) / 0.92f));
-            float alpha = glyphFade * exitFade;
-            if (alpha <= 0.002f) continue;
-            float glideY = (1f - glyphFade) * (size * 0.28f);
-            openingStyle.normal.textColor = new Color(OpeningInk.r, OpeningInk.g, OpeningInk.b, alpha);
-            GUI.Label(new Rect(startX + openingGlyphOffsets[i], centerY - size + glideY, size * 2f, size * 2f),
-                openingGlyphs[i], openingStyle);
-        }
+        openingCachedSize = size;
+        openingCachedWidth = width;
+        openingCachedHeight = height;
+        float x = width * .5f - openingOpticalCenter;
+        float lineHeight = size * 2f;
+        float y = (height - lineHeight) * .5f - size * .155f;
+        for (int i = 0; i < openingGlyphRects.Length; i++)
+            openingGlyphRects[i] = new Rect(x + openingGlyphOffsets[i], y, size * 2f, lineHeight);
     }
 
     void RequestStart()
     {
-        if (openingExitAt < 0f) openingExitAt = Time.unscaledTime;
+        if (openingExitAt < 0f)
+        {
+            openingExitAt = Time.unscaledTime;
+            openingExitElapsed = 0f;
+        }
     }
 
     void DrawCombat(float w, float h, float scale)
@@ -253,30 +257,20 @@ public sealed partial class ThirdPersonGame
         }
         if (activeTarget != null)
         {
-            var barRect = new Rect(x - 165f, 20f, 330f, 36f);
+            var barRect = new Rect(x - 165f, 20f, 330f, 34f);
             PanelCard(barRect, .74f, Crimson, 12f);
-            Type(new Rect(barRect.x + 12f, barRect.y + 4f, 208f, 16f), "KITE-04 PATROL AUTOMAT", 11, Ivory, true);
-            Type(new Rect(barRect.xMax - 95f, barRect.y + 4f, 83f, 16f),
+            Type(new Rect(barRect.x + 12f, barRect.y + 3f, 208f, 16f), "KITE-04 PATROL AUTOMAT", 11, Ivory, true);
+            Type(new Rect(barRect.xMax - 95f, barRect.y + 3f, 83f, 16f),
                 activeTarget.Fighter.Health + " / " + activeTarget.Fighter.MaxHealth, 11, Steel, false, TextAnchor.MiddleRight);
-            Meter(barRect.x + 12f, barRect.y + 23f, barRect.width - 24f, 5f,
+            Meter(barRect.x + 12f, barRect.y + 22f, barRect.width - 24f, 5f,
                 activeTarget.Fighter.Health / (float)activeTarget.Fighter.MaxHealth, Crimson);
         }
 
-        // 3) Top-Right Compact Mission Capsule (no combat HUD keybind clutter)
-        var mission = new Rect(w - 228f, 20f, 204f, 56f);
-        PanelCard(mission, .62f, Volt, 14f);
-        Pill(new Rect(mission.x + 14f, mission.y + 8f, 60f, 17f), "WAVE 01", Volt, PanelDark);
-        Type(new Rect(mission.x + 82f, mission.y + 7f, 108f, 18f), "PIER 04", 11, Ivory, true, TextAnchor.MiddleRight);
-        Type(new Rect(mission.x + 14f, mission.y + 30f, 104f, 18f),
-            "TARGET  " + bots.Count + " / " + opponentSpawns.Length, 10, Steel);
-        for (int i = 0; i < opponentSpawns.Length; i++)
-            Diamond(new Vector2(mission.xMax - 18f - i * 16f, mission.y + 39f), 4.6f,
-                i < bots.Count ? Crimson : Tint(Steel, .22f));
-
-        var menuHint = new Rect(w - 118f, 82f, 94f, 22f);
-        FillRounded(menuHint, Tint(Panel, .44f), 11f);
-        OutlineRounded(menuHint, Tint(Border, .18f), 11f, 1f);
-        Type(menuHint, "ESC · MENU", 9, Steel, true, TextAnchor.MiddleCenter);
+        // 3) Top-Right Minimal Operation & Menu Pill
+        var missionPill = new Rect(w - 178f, 16f, 154f, 26f);
+        FillRounded(missionPill, Tint(Panel, .56f), 13f);
+        OutlineRounded(missionPill, Tint(Border, .20f), 13f, 1f);
+        Type(missionPill, "PIER 04  ·  ESC MENU", 9, Steel, true, TextAnchor.MiddleCenter);
 
         // 4) Bottom-Right Minimal Weapon Capsule (Bottom-Left kept completely open)
         var weapon = new Rect(w - 236f, h - 98f, 212f, 74f);
@@ -302,11 +296,11 @@ public sealed partial class ThirdPersonGame
         {
             string notice = lastKnockdown ? "HOSTILE DOWN" : lastHeadshot ? "CRITICAL HIT" : "HIT";
             float fade = Mathf.Clamp01((hitNoticeUntil - Time.time) * 6f);
-            Type(new Rect(x - 95f, y + 24f, 190f, 22f), notice, 12,
+            Type(new Rect(x - 95f, y + 34f, 190f, 22f), notice, 12,
                 Tint(lastHeadshot || lastKnockdown ? Amber : Ivory, fade), true, TextAnchor.MiddleCenter, true);
         }
         else if (muzzleBlocked && aim)
-            Type(new Rect(x - 95f, y + 24f, 190f, 22f), "MUZZLE OBSTRUCTED", 11, Crimson, true, TextAnchor.MiddleCenter, true);
+            Type(new Rect(x - 95f, y + 34f, 190f, 22f), "MUZZLE OBSTRUCTED", 11, Crimson, true, TextAnchor.MiddleCenter, true);
 
         if (damageFlash > 0f)
         {
@@ -314,9 +308,9 @@ public sealed partial class ThirdPersonGame
             var pivot = new Vector2(x, y);
             Matrix4x4 matrix = GUI.matrix;
             GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg, pivot);
-            Color threat = Tint(Crimson, Mathf.Min(.92f, damageFlash * 2.4f));
-            Fill(new Rect(x - 10f, y - 68f, 20f, 2.5f), threat);
-            Fill(new Rect(x - 1f, y - 73f, 2.5f, 6f), threat);
+            Color threat = Tint(Crimson, Mathf.Min(.96f, damageFlash * 2.6f));
+            Fill(new Rect(x - 16f, y - 122f, 32f, 4f), threat);
+            Fill(new Rect(x - 2f, y - 130f, 4f, 10f), threat);
             GUI.matrix = matrix;
         }
     }
@@ -349,15 +343,23 @@ public sealed partial class ThirdPersonGame
 
         foreach (var bot in bots)
         {
-            if (bot.DamagedUntil < Time.time) continue;
-            Vector3 wp = bot.Fighter.Chest + Vector3.up * 0.52f;
+            if (bot.Fighter == null || bot.Fighter.Health <= 0) continue;
+            Vector3 wp = bot.Fighter.Eye + Vector3.up * 0.42f;
             Vector3 sp = view.WorldToScreenPoint(wp);
-            if (sp.z <= 0.1f) continue;
+            if (sp.z <= 0.1f || sp.x < 0f || sp.x > Screen.width || sp.y < 0f || sp.y > Screen.height) continue;
             float sx = sp.x * invScale;
             float sy = (Screen.height - sp.y) * invScale;
-            float hp = bot.Fighter.Health / (float)bot.Fighter.MaxHealth;
-            Meter(sx - 30f, sy, 60f, 4f, hp, Crimson);
-            Type(new Rect(sx - 45f, sy - 15f, 90f, 14f), "KITE-04", 9, Ivory, true, TextAnchor.MiddleCenter, true);
+            float rOuter = 4.2f;
+            float rInner = 3.2f;
+            FillRounded(new Rect(sx - rOuter, sy - rOuter, rOuter * 2f, rOuter * 2f), Tint(PanelDark, 0.72f), rOuter);
+            FillRounded(new Rect(sx - rInner, sy - rInner, rInner * 2f, rInner * 2f), new Color32(246, 54, 62, 255), rInner);
+
+            if (bot.DamagedUntil >= Time.time)
+            {
+                float hp = bot.Fighter.Health / (float)bot.Fighter.MaxHealth;
+                Meter(sx - 30f, sy - 14f, 60f, 4f, hp, Crimson);
+                Type(new Rect(sx - 45f, sy - 29f, 90f, 14f), "KITE-04", 9, Ivory, true, TextAnchor.MiddleCenter, true);
+            }
         }
 
         for (int i = 0; i < popups.Count; i++)
@@ -406,20 +408,45 @@ public sealed partial class ThirdPersonGame
 
     void DrawReticle(float x, float y)
     {
-        if (!sprint || firingInput || IsSliding)
+        float sight = Mathf.SmoothStep(0f, 1f, aimBlend);
+        float spreadGap = Mathf.Lerp(7.5f + reticleBloom * 10.5f, 4.2f + reticleBloom * 7.0f, sight);
+        float length = Mathf.Lerp(9.5f, 7.2f, sight);
+        float thick = Mathf.Lerp(2.0f, 1.5f, sight);
+        Color ink = muzzleBlocked ? Crimson : Color.Lerp(Ivory, Color.white, sight);
+        Color armCol = Tint(ink, Mathf.Lerp(0.90f, 0.96f, sight));
+        Color shadowCol = Tint(PanelDark, 0.72f);
+
+        // Classic tactical 4-arm crosshair: NEVER hidden on shot/sprint/slide; arms spread apart smoothly under recoil!
+        void Arm(float rx, float ry, float rw, float rh)
         {
-            float gap = 4.8f + Cone * 2.4f;
-            Color color = Tint(muzzleBlocked ? Crimson : Ivory, .88f);
-            Fill(new Rect(x - .8f, y - .8f, 1.6f, 1.6f), Amber);
-            float length = aim ? 3.8f : 5.6f;
-            Fill(new Rect(x - gap - length, y - .6f, length, 1.2f), color);
-            Fill(new Rect(x + gap, y - .6f, length, 1.2f), color);
-            if (!aim)
-            {
-                Fill(new Rect(x - .6f, y - gap - length, 1.2f, length), color);
-                Fill(new Rect(x - .6f, y + gap, 1.2f, length), color);
-            }
+            Fill(new Rect(rx - 1f, ry - 1f, rw + 2f, rh + 2f), shadowCol);
+            Fill(new Rect(rx, ry, rw, rh), armCol);
         }
+        Arm(x - spreadGap - length, y - thick * 0.5f, length, thick);
+        Arm(x + spreadGap, y - thick * 0.5f, length, thick);
+        Arm(x - thick * 0.5f, y - spreadGap - length, thick, length);
+        Arm(x - thick * 0.5f, y + spreadGap, thick, length);
+
+        // High-contrast precision center dot (scales & glows brighter Cyan/Volt in ADS sight)
+        float dotHalf = Mathf.Lerp(1.1f, 1.5f, sight);
+        Color dotCol = muzzleBlocked ? Crimson : Color.Lerp(Amber, Cyan, sight);
+        Fill(new Rect(x - dotHalf - 1f, y - dotHalf - 1f, (dotHalf + 1f) * 2f, (dotHalf + 1f) * 2f), shadowCol);
+        Fill(new Rect(x - dotHalf, y - dotHalf, dotHalf * 2f, dotHalf * 2f), Tint(dotCol, 0.98f));
+
+        // Sleek ADS holographic optic framing brackets for effortless precision aiming
+        if (sight > 0.05f)
+        {
+            float bracketX = Mathf.Lerp(32f, 24f, sight);
+            float bracketH = 18f * sight;
+            Color bCol = Tint(Cyan, 0.65f * sight);
+            Fill(new Rect(x - bracketX, y - bracketH * 0.5f, 1.5f, bracketH), bCol);
+            Fill(new Rect(x - bracketX, y - bracketH * 0.5f, 5f, 1.4f), bCol);
+            Fill(new Rect(x - bracketX, y + bracketH * 0.5f - 1.4f, 5f, 1.4f), bCol);
+            Fill(new Rect(x + bracketX - 1.5f, y - bracketH * 0.5f, 1.5f, bracketH), bCol);
+            Fill(new Rect(x + bracketX - 5f, y - bracketH * 0.5f, 5f, 1.4f), bCol);
+            Fill(new Rect(x + bracketX - 5f, y + bracketH * 0.5f - 1.4f, 5f, 1.4f), bCol);
+        }
+
         if (hitFlash <= 0f) return;
 
         Matrix4x4 matrix = GUI.matrix;
@@ -431,9 +458,9 @@ public sealed partial class ThirdPersonGame
         Fill(new Rect(x - .9f, y + 8f, 1.8f, 6f), mark);
         if (lastHeadshot || lastKnockdown)
         {
-            float spread = 16f + 4f*Mathf.Clamp01(hitFlash*4f);
-            Fill(new Rect(x-spread-4f,y-1.4f,4f,2.8f), mark);
-            Fill(new Rect(x+spread,y-1.4f,4f,2.8f), mark);
+            float spreadMark = 16f + 4f * Mathf.Clamp01(hitFlash * 4f);
+            Fill(new Rect(x - spreadMark - 4f, y - 1.4f, 4f, 2.8f), mark);
+            Fill(new Rect(x + spreadMark, y - 1.4f, 4f, 2.8f), mark);
         }
         GUI.matrix = matrix;
     }
@@ -501,8 +528,7 @@ public sealed partial class ThirdPersonGame
             DrawControlRow(new Rect(colR, rowY + step * 1f, colW, 40f), "SPACE", "KINETIC JUMP", "Full-leg vault & airborne stabilizer");
             DrawControlRow(new Rect(colR, rowY + step * 2f, colW, 40f), "R", "RELOAD", "Swap HBR-30X magazine");
             DrawControlRow(new Rect(colR, rowY + step * 3f, colW, 40f), "V", "FIRE MODE", "Toggle AUTO / SEMI fire selector");
-            DrawControlRow(new Rect(colR, rowY + step * 4f, colW, 40f), "Q", "SWAP SHOULDER", "Switch camera between right / left");
-            DrawControlRow(new Rect(colR, rowY + step * 5f, colW, 40f), "ESC", "PAUSE / BACK", "Open pause menu or exit controls");
+            DrawControlRow(new Rect(colR, rowY + step * 4f, colW, 40f), "ESC", "PAUSE / BACK", "Open pause menu or exit controls");
 
             if (TextButton(new Rect(x - 135f, card.yMax - 58f, 270f, 40f), "‹  BACK TO PAUSE"))
                 pauseShowControls = false;

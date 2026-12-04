@@ -8,11 +8,11 @@ public static partial class HarborStage
     {
         var root = new GameObject("Kite-04 Dock Automat") { layer = 2 };
         var chassis = NewGroup("Floating suspension hull", root.transform, Vector3.up * .706f);
-        Material shell = art.Material("Kite · ceramic teal enamel", "#222E3D", .58f, .42f, styledSurface: false);
-        Material warm = art.Material("Kite · ochre anodized trim", "#D9465E", .52f, .38f, styledSurface: false);
-        Material inset = art.Material("Kite · dark pressure skin", "#161D28", .46f, .58f, styledSurface: false);
-        Material alloy = art.Material("Kite · honed titanium", "#62788E", .56f, .62f, styledSurface: false);
-        Material cable = art.Material("Kite · boot rubber and harness", "#181E24", .31f, .05f, styledSurface: false);
+        Material shell = art.Material("Kite · ceramic teal enamel", "#243242", .66f, .48f, styledSurface: false);
+        Material warm = art.Material("Kite · ochre anodized trim", "#E8485C", .62f, .42f, styledSurface: false);
+        Material inset = art.Material("Kite · dark pressure skin", "#161D28", .50f, .62f, styledSurface: false);
+        Material alloy = art.Material("Kite · honed titanium", "#6E849B", .72f, .78f, styledSurface: false);
+        Material cable = art.Material("Kite · boot rubber and harness", "#181E24", .32f, .05f, styledSurface: false);
         Material signal = art.Practical("Kite · amber optical core", "#FF2A58", 3.4f);
         Material cell = art.Practical("Kite · cyan service lights", "#38ECFF", 2.4f);
         var mesh = RoundedWeaponShell();

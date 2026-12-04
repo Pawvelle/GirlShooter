@@ -35,7 +35,7 @@ public static partial class HarborStage
         void LoadingApron()
         {
             var group = NewGroup("South apron · pavement and utility marks", roads, Vector3.zero);
-            var patch = Material("Pier04/South apron repair", "#93918A", .14f, texture: (Texture2D)apronAsphalt.mainTexture);
+            var patch = Material("Pier04/South apron repair", "#5C6066", .20f, texture: (Texture2D)apronAsphalt.mainTexture);
             patch.SetFloat("_WorldUVScale", .72f);
             patch.SetFloat("_Variation", .18f);
             patch.SetFloat("_AlbedoStrength", .78f);
@@ -81,6 +81,48 @@ public static partial class HarborStage
                     new Vector3(.048f, .008f, .59f), stripe);
                 mark.localRotation = Quaternion.Euler(0f, 46f, 0f);
             }
+
+            // ZZZ Hollow industrial diagonal hazard stripes & steel utility inspection plates (zero colliders)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int h = 0; h < 6; h++)
+                {
+                    var haz = FlatDressing(group, "Apron industrial hazard stripe",
+                        new Vector3(side * 4.10f, 0.008f, -21.8f + h * 0.56f),
+                        new Vector3(0.14f, 0.006f, 0.78f), stripe);
+                    haz.localRotation = Quaternion.Euler(0f, side * 42f, 0f);
+                }
+            }
+            ImportSurface(Pier + "ZZZ_SteelDeck_Normal.png", UnityEditor.TextureImporterType.NormalMap);
+            ImportSurface(Pier + "ZZZ_SteelDeck_Mask.png", UnityEditor.TextureImporterType.Default);
+            var steelDeck = Material("Port · ZZZ bolted steel deck", "#7F8E9B", .46f, .52f, PierTexture("ZZZ_SteelDeck_Albedo"), 1.6f);
+            steelDeck.SetTexture("_BumpMap", PierTexture("ZZZ_SteelDeck_Normal"));
+            steelDeck.SetTexture("_SurfaceMap", PierTexture("ZZZ_SteelDeck_Mask"));
+            steelDeck.SetFloat("_AlbedoStrength", 0.88f);
+            steelDeck.SetFloat("_BumpScale", 0.52f);
+            steelDeck.SetFloat("_OcclusionStrength", 0.78f);
+            steelDeck.SetFloat("_Variation", 0.12f);
+            steelDeck.SetFloat("_UseNormal", 1f);
+            steelDeck.SetFloat("_UseMask", 1f);
+            steelDeck.EnableKeyword("_HARBOR_NORMAL");
+            steelDeck.EnableKeyword("_HARBOR_MASK");
+
+            FlatDressing(group, "Riveted deck access plate", new Vector3(-2.35f, 0.007f, -21.1f),
+                new Vector3(2.45f, 0.006f, 2.15f), steelDeck);
+            FlatDressing(group, "Riveted deck crossing apron", new Vector3(0f, 0.006f, -15.2f),
+                new Vector3(8.6f, 0.005f, 2.8f), steelDeck);
+            FlatDressing(group, "Riveted deck access rim", new Vector3(-2.35f, 0.005f, -21.1f),
+                new Vector3(2.58f, 0.004f, 2.28f), sawCut);
+
+            // Sixth-Street signature recessed twin steel tram rails along Pier Avenue (zero colliders)
+            foreach (float rx in new[] { -0.72f, 0.72f })
+            {
+                FlatDressing(group, "Tram rail groove", new Vector3(rx, 0.003f, 0f),
+                    new Vector3(0.11f, 0.004f, 58f), sawCut);
+                FlatDressing(group, "Tram steel rail", new Vector3(rx, 0.005f, 0f),
+                    new Vector3(0.052f, 0.005f, 58f), cover);
+            }
+
             var lettering = Label(group, "04  /  CARGO", new Vector3(2.86f, .015f, -16.46f),
                 0f, "#A89360", .078f);
             lettering.localRotation = Quaternion.Euler(90f, 0f, 0f);

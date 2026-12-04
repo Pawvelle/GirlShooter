@@ -219,7 +219,7 @@ public static partial class HarborStage
         foreach (var child in fighter.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 2;
 
         var capsule = fighter.AddComponent<CharacterController>();
-        capsule.radius = 0.28f;
+        capsule.radius = 0.35f;
         capsule.height = 1.70f;
         capsule.center = new Vector3(0f, 0.85f, 0f);
         capsule.minMoveDistance = 0f;
@@ -245,9 +245,19 @@ public static partial class HarborStage
         Transform root = rig.transform;
         foreach (var renderer in rig.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
+            if (renderer.name.IndexOf("Hair", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var emptyMesh = new Mesh { name = "Vesper Cleared Old Hair" };
+                renderer.sharedMesh = emptyMesh;
+                renderer.enabled = false;
+                renderer.gameObject.SetActive(false);
+                continue;
+            }
             var materials = renderer.sharedMaterials;
-            bool hasCloth = Array.Exists(materials, m => m != null && m.name.IndexOf("CLOTH", StringComparison.OrdinalIgnoreCase) >= 0);
-            if (!hasCloth) continue;
+            bool hasClothOrHair = Array.Exists(materials, m => m != null && (
+                m.name.IndexOf("CLOTH", StringComparison.OrdinalIgnoreCase) >= 0
+                || m.name.IndexOf("HAIR", StringComparison.OrdinalIgnoreCase) >= 0));
+            if (!hasClothOrHair) continue;
 
             var mesh = Object.Instantiate(renderer.sharedMesh);
             var verts = mesh.vertices;
@@ -256,12 +266,14 @@ public static partial class HarborStage
             for (int slot = 0; slot < mesh.subMeshCount; slot++)
             {
                 var mat = slot < materials.Length ? materials[slot] : null;
-                if (mat != null && mat.name.IndexOf("CLOTH", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (mat != null && (
+                    mat.name.IndexOf("CLOTH", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mat.name.IndexOf("HAIR", StringComparison.OrdinalIgnoreCase) >= 0))
                 {
                     mesh.SetTriangles(Array.Empty<int>(), slot, false);
                     continue;
                 }
-                // Trim torso/upper-arm skin covered by bodysuit & sleeves while keeping neck, collarbone, hands, and legs intact
+                // Trim torso/upper-arm skin covered by bodysuit & sleeves while keeping neck, collarbone, hands, and exposed thighs intact
                 var tris = mesh.GetTriangles(slot);
                 var kept = new List<int>(tris.Length);
                 for (int i = 0; i < tris.Length; i += 3)
@@ -270,10 +282,11 @@ public static partial class HarborStage
                                + toRoot.MultiplyPoint3x4(verts[tris[i + 1]])
                                + toRoot.MultiplyPoint3x4(verts[tris[i + 2]])) / 3f;
                     bool inCoveredSleeve = p.y > 1.15f && Mathf.Abs(p.x) > 0.145f && Mathf.Abs(p.x) < 0.375f;
-                    bool inCoveredTorso = p.y > 0.855f && p.y < 1.33f && Mathf.Abs(p.x) < 0.168f
+                    bool inCoveredTorso = p.y > 0.76f && p.y < 1.33f && Mathf.Abs(p.x) < 0.168f
                         && !(p.z > 0.025f && p.y > 1.24f && Mathf.Abs(p.x) < 0.055f);
-                    bool inBoot = p.y < 0.42f;
-                    if (!inCoveredSleeve && !inCoveredTorso && !inBoot)
+                    bool inBoot = p.y < 0.155f;
+                    bool inBackScalp = p.y > 1.435f && p.z < 0.025f;
+                    if (!inCoveredSleeve && !inCoveredTorso && !inBoot && !inBackScalp)
                     {
                         kept.Add(tris[i]);
                         kept.Add(tris[i + 1]);
@@ -386,9 +399,21 @@ public static partial class HarborStage
         var faceTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Face.png");
         var irisTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_EyeIris.png");
         var hairTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Hair.png");
+        var hairNrm = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Characters/Shino/Shino.Textures/F00_000_Hair_00_nml.normal.png");
+        var hairNrmImp = AssetImporter.GetAtPath("Assets/Characters/Shino/Shino.Textures/F00_000_Hair_00_nml.normal.png") as TextureImporter;
+        if (hairNrmImp != null && hairNrmImp.textureType != TextureImporterType.NormalMap)
+        {
+            hairNrmImp.textureType = TextureImporterType.NormalMap;
+            hairNrmImp.SaveAndReimport();
+            hairNrm = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Characters/Shino/Shino.Textures/F00_000_Hair_00_nml.normal.png");
+        }
         var bodyTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Body.png");
         var fabricTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Outfit_Albedo.png");
+        var sneakerTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Sneaker.png");
         var fabricNrm = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Outfit_Normal.png");
+        var lightMapTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Outfit_LightMap.png");
+        var faceSdfTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_FaceSDF.png");
+        var rampTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_ToonRamp.png");
 
         var nrmImp = AssetImporter.GetAtPath(VesperRoot + "Textures/Vesper_Outfit_Normal.png") as TextureImporter;
         if (nrmImp != null && nrmImp.textureType != TextureImporterType.NormalMap)
@@ -397,11 +422,35 @@ public static partial class HarborStage
             nrmImp.SaveAndReimport();
             fabricNrm = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Outfit_Normal.png");
         }
+        var sdfImp = AssetImporter.GetAtPath(VesperRoot + "Textures/Vesper_FaceSDF.png") as TextureImporter;
+        if (sdfImp != null && (sdfImp.sRGBTexture || sdfImp.wrapMode != TextureWrapMode.Clamp))
+        {
+            sdfImp.sRGBTexture = false;
+            sdfImp.wrapMode = TextureWrapMode.Clamp;
+            sdfImp.SaveAndReimport();
+            faceSdfTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_FaceSDF.png");
+        }
+        var lmImp = AssetImporter.GetAtPath(VesperRoot + "Textures/Vesper_Outfit_LightMap.png") as TextureImporter;
+        if (lmImp != null && lmImp.sRGBTexture)
+        {
+            lmImp.sRGBTexture = false;
+            lmImp.SaveAndReimport();
+            lightMapTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_Outfit_LightMap.png");
+        }
+        var rampImp = AssetImporter.GetAtPath(VesperRoot + "Textures/Vesper_ToonRamp.png") as TextureImporter;
+        if (rampImp != null && (rampImp.wrapMode != TextureWrapMode.Clamp || rampImp.filterMode != FilterMode.Bilinear))
+        {
+            rampImp.wrapMode = TextureWrapMode.Clamp;
+            rampImp.filterMode = FilterMode.Bilinear;
+            rampImp.SaveAndReimport();
+            rampTex = AssetDatabase.LoadAssetAtPath<Texture2D>(VesperRoot + "Textures/Vesper_ToonRamp.png");
+        }
 
         Material MakeHeroMat(string fileName, int mode, Texture mainTex, Texture bump, Color baseCol,
             Color shadeCol, float smooth, float metal, float rimStr, Color rimCol,
             float outlineW = 0.0014f, float cutoff = 0.35f, float cull = 2f,
-            Color emission = default, float emissionStr = 0f)
+            Color emission = default, float emissionStr = 0f,
+            bool useRamp = true, bool useLightMap = false, bool useVertexAO = false, bool useFaceSdf = false)
         {
             string p = matDir + fileName + ".mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(p);
@@ -415,8 +464,8 @@ public static partial class HarborStage
             mat.SetTexture("_MainTex", mainTex != null ? mainTex : Texture2D.whiteTexture);
             mat.SetTexture("_BumpMap", bump);
             bool tiledCloth = mainTex != null && mainTex.name.Contains("Vesper_Outfit_Albedo");
-            mat.mainTextureScale = tiledCloth ? new Vector2(8f, 8f) : Vector2.one;
-            mat.SetFloat("_BumpScale", bump != null ? (tiledCloth ? 0.22f : 0.45f) : 0f);
+            mat.mainTextureScale = tiledCloth ? new Vector2(6f, 6f) : Vector2.one;
+            mat.SetFloat("_BumpScale", bump != null ? (tiledCloth ? 0.18f : 0.45f) : 0f);
             mat.SetColor("_Color", baseCol);
             mat.SetColor("_ShadeColor", shadeCol);
             mat.SetColor("_MidColor", Color.Lerp(shadeCol, Color.white, 0.58f));
@@ -424,21 +473,32 @@ public static partial class HarborStage
             mat.SetFloat("_ShadeSoftness", mode == 0 ? 0.18f : 0.09f);
             mat.SetFloat("_Smoothness", smooth);
             mat.SetFloat("_Metallic", metal);
-            mat.SetColor("_SpecularColor", new Color(.92f, .92f, .89f));
-            mat.SetColor("_RimColor", Color.Lerp(rimCol, new Color(.80f, .81f, .78f), .58f));
-            mat.SetFloat("_RimPower", mode == 1 ? 3.8f : 4.4f);
-            mat.SetFloat("_RimStrength", rimStr * .78f);
-            mat.SetColor("_OutlineColor", new Color(0.08f, 0.06f, 0.14f, 1f));
+            mat.SetColor("_SpecularColor", new Color(1.0f, 0.96f, 0.88f));
+            mat.SetColor("_RimColor", rimCol);
+            mat.SetFloat("_RimPower", mode == 1 ? 3.2f : 3.6f);
+            mat.SetFloat("_RimStrength", rimStr);
+            mat.SetColor("_OutlineColor", new Color(0.14f, 0.12f, 0.22f, 1f));
             mat.SetFloat("_OutlineWidth", outlineW);
             mat.SetFloat("_Cutoff", cutoff);
             mat.SetFloat("_CullMode", cull);
             mat.SetColor("_EmissionColor", emission);
             mat.SetFloat("_EmissionStrength", emissionStr);
+            mat.SetTexture("_RampTex", rampTex != null ? rampTex : Texture2D.whiteTexture);
+            mat.SetFloat("_UseRampMap", (useRamp && rampTex != null) ? 1f : 0f);
+            mat.SetTexture("_LightMap", (useLightMap && lightMapTex != null) ? lightMapTex : Texture2D.whiteTexture);
+            mat.SetFloat("_UseLightMap", (useLightMap && lightMapTex != null) ? 1f : 0f);
+            mat.SetFloat("_UseVertexAO", useVertexAO ? 1f : 0f);
+            mat.SetTexture("_FaceSDFTex", (useFaceSdf && faceSdfTex != null) ? faceSdfTex : null);
+            mat.SetFloat("_UseFaceSDF", (useFaceSdf && faceSdfTex != null) ? 1f : 0f);
+            Vector3 rigF = rig.transform.forward;
+            Vector3 rigR = rig.transform.right;
+            mat.SetVector("_HeadForward", new Vector4(rigF.x, rigF.y, rigF.z, 0f));
+            mat.SetVector("_HeadRight", new Vector4(rigR.x, rigR.y, rigR.z, 0f));
             EditorUtility.SetDirty(mat);
             return mat;
         }
 
-        var rimSilver = new Color(0.76f, 0.84f, 0.96f, 1f);
+        var rimSun = new Color(1.00f, 0.91f, 0.76f, 1f);
 
         foreach (var smr in rig.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
@@ -452,76 +512,104 @@ public static partial class HarborStage
                 if (n.Contains("Face_00_SKIN"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Face", 0, faceTex, src.GetTexture("_BumpMap"),
-                        new Color(0.98f, 0.92f, 0.90f), new Color(0.70f, 0.60f, 0.68f), 0.12f, 0f, 0.10f, rimSilver, 0.0006f, 0.4f);
+                        new Color(1.00f, 0.95f, 0.93f), new Color(0.78f, 0.66f, 0.74f), 0.14f, 0f, 0.45f, rimSun, 0.0004f, 0.4f,
+                        2f, default, 0f, useRamp: true, useLightMap: false, useVertexAO: false, useFaceSdf: true);
                 }
                 else if (n.Contains("Body_00_SKIN"))
                 {
-                    slots[i] = MakeHeroMat("Vesper_Body", 2, bodyTex, src.GetTexture("_BumpMap"),
-                        new Color(0.90f, 0.86f, 0.85f), new Color(0.52f, 0.48f, 0.54f), 0.34f, 0f, 0.18f, rimSilver, 0.0005f, 0.4f);
+                    slots[i] = MakeHeroMat("Vesper_Body", 3, bodyTex, src.GetTexture("_BumpMap"),
+                        new Color(0.98f, 0.93f, 0.91f), new Color(0.76f, 0.64f, 0.72f), 0.38f, 0f, 0.68f, rimSun, 0.0007f, 0.4f,
+                        2f, default, 0f, useRamp: true, useLightMap: false, useVertexAO: false);
                 }
                 else if (n.Contains("EyeIris"))
                 {
                     slots[i] = MakeHeroMat("Vesper_EyeIris", 0, irisTex, null,
-                        Color.white, new Color(0.82f, 0.78f, 0.86f), 0.7f, 0f, 0.08f, Color.white, 0f, 0.35f, 2f,
-                        new Color(0.40f, 0.16f, 0.28f), 0.18f);
+                        Color.white, new Color(0.84f, 0.80f, 0.90f), 0.78f, 0f, 0.14f, Color.white, 0f, 0.35f, 2f,
+                        new Color(0.62f, 0.34f, 0.08f), 0.22f, useRamp: false, useLightMap: false, useVertexAO: false);
                 }
                 else if (n.Contains("EyeHighlight") || n.Contains("EyeExtra"))
                 {
                     slots[i] = MakeHeroMat("Vesper_" + n, 0, src.mainTexture, null,
                         Color.white, Color.white, 0.2f, 0f, 0f, Color.white, 0f, 0.32f, 0f,
-                        Color.white, 0.65f);
+                        Color.white, 0.75f, useRamp: false, useLightMap: false, useVertexAO: false);
                 }
                 else if (n.Contains("EyeWhite"))
                 {
                     slots[i] = MakeHeroMat("Vesper_EyeWhite", 0, src.mainTexture, null,
-                        new Color(0.95f, 0.95f, 0.98f), new Color(0.75f, 0.76f, 0.84f), 0.2f, 0f, 0f, Color.white, 0f, 0.2f);
+                        new Color(0.96f, 0.96f, 0.99f), new Color(0.78f, 0.80f, 0.88f), 0.2f, 0f, 0f, Color.white, 0f, 0.2f,
+                        2f, default, 0f, useRamp: false, useLightMap: false, useVertexAO: false);
                 }
                 else if (n.Contains("FaceBrow") || n.Contains("FaceEyeline") || n.Contains("FaceEyelash") || n.Contains("FaceMouth"))
                 {
                     slots[i] = MakeHeroMat("Vesper_" + n, 0, src.mainTexture, null,
                         src.HasProperty("_Color") ? src.color : Color.white,
-                        new Color(0.62f, 0.56f, 0.64f), 0.1f, 0f, 0f, Color.white, 0f, 0.32f, 0f);
+                        new Color(0.62f, 0.56f, 0.64f), 0.1f, 0f, 0f, Color.white, 0f, 0.32f, 0f,
+                        default, 0f, useRamp: false, useLightMap: false, useVertexAO: false);
                 }
-                else if (n.Contains("HAIR") || n.Contains("HairBack"))
+                else if (n.Contains("Mat_VesperHair") || n.Contains("HAIR") || n.Contains("HairBack"))
                 {
-                    slots[i] = MakeHeroMat("Vesper_Hair", 1, hairTex, src.GetTexture("_BumpMap"),
-                        new Color(0.96f, 0.97f, 1.00f), new Color(0.56f, 0.60f, 0.72f), 0.56f, 0.02f, 0.44f, rimSilver, 0.0006f, 0.28f, 0f);
+                    slots[i] = MakeHeroMat("Vesper_Hair", 1, hairTex, hairNrm,
+                        new Color(0.96f, 0.98f, 1.00f), new Color(0.20f, 0.25f, 0.46f), 0.76f, 0.02f, 0.42f, rimSun, 0.00012f, 0.28f, 0f,
+                        default, 0f, useRamp: true, useLightMap: false, useVertexAO: true);
+                    slots[i].SetFloat("_BumpScale", hairNrm != null ? 0.30f : 0f);
+                    slots[i].SetColor("_SpecularColor", new Color(0.84f, 0.94f, 1.0f));
+                    slots[i].SetColor("_OutlineColor", new Color(0.08f, 0.10f, 0.18f, 1f));
                 }
                 else if (n.Contains("Mat_Bodysuit"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_Bodysuit", 2, fabricTex, fabricNrm,
-                        new Color(0.08f, 0.10f, 0.17f), new Color(0.24f, 0.28f, 0.38f), 0.38f, 0.05f, 0.28f, rimSilver, 0f, 0.1f, 0f);
+                        new Color(0.11f, 0.13f, 0.18f), new Color(0.24f, 0.30f, 0.44f), 0.46f, 0.08f, 0.58f, rimSun, 0.0008f, 0.1f, 0f,
+                        default, 0f, useRamp: true, useLightMap: true, useVertexAO: true);
                 }
                 else if (n.Contains("Mat_FieldCanvas"))
                 {
                     slots[i] = MakeHeroMat("Vesper_FieldCanvas", 2, fabricTex, fabricNrm,
-                        new Color(.78f,.73f,.61f), new Color(.55f,.58f,.64f), .24f, .02f, .10f, rimSilver, 0f);
+                        new Color(0.93f, 0.92f, 0.89f), new Color(0.58f, 0.62f, 0.74f), 0.28f, 0.02f, 0.45f, rimSun, 0.0008f, 0.35f, 2f,
+                        default, 0f, useRamp: true, useLightMap: true, useVertexAO: true);
                 }
                 else if (n.Contains("Mat_CoatOuter"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_CoatOuter", 2, fabricTex, fabricNrm,
-                        new Color(0.27f, 0.36f, 0.42f), new Color(0.26f, 0.30f, 0.40f), 0.27f, 0.02f, 0.15f, rimSilver, 0f, 0.1f, 0f);
+                        new Color(0.16f, 0.20f, 0.27f), new Color(0.24f, 0.30f, 0.42f), 0.36f, 0.04f, 0.54f, rimSun, 0.0008f, 0.1f, 0f,
+                        default, 0f, useRamp: true, useLightMap: true, useVertexAO: true);
                 }
                 else if (n.Contains("Mat_CoatTrim"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_CoatTrim", 2, Texture2D.whiteTexture, null,
-                        new Color(0.80f, 0.84f, 0.90f), new Color(0.45f, 0.49f, 0.58f), 0.78f, 0.80f, 0.26f, Color.white, 0f, 0.1f);
+                        new Color(0.88f, 0.92f, 0.96f), new Color(0.48f, 0.55f, 0.68f), 0.86f, 0.88f, 0.64f, Color.white, 0.0006f, 0.1f, 2f,
+                        default, 0f, useRamp: true, useLightMap: false, useVertexAO: true);
                 }
                 else if (n.Contains("Mat_Leather"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_Leather", 2, Texture2D.whiteTexture, fabricNrm,
-                        new Color(0.06f, 0.065f, 0.08f), new Color(0.24f, 0.26f, 0.32f), 0.43f, 0.08f, 0.22f, rimSilver, 0f, 0.1f);
+                        new Color(0.08f, 0.085f, 0.105f), new Color(0.26f, 0.30f, 0.40f), 0.62f, 0.12f, 0.60f, rimSun, 0.0008f, 0.1f, 2f,
+                        default, 0f, useRamp: true, useLightMap: false, useVertexAO: true);
                 }
                 else if (n.Contains("Mat_CrimsonAccent"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_Crimson", 2, fabricTex, fabricNrm,
-                        new Color(0.76f, 0.11f, 0.18f), new Color(0.36f, 0.09f, 0.14f), 0.45f, 0.10f, 0.28f, rimSilver, 0f, 0.1f);
+                        new Color(0.94f, 0.30f, 0.16f), new Color(0.46f, 0.16f, 0.14f), 0.48f, 0.10f, 0.56f, rimSun, 0.0008f, 0.1f, 2f,
+                        default, 0f, useRamp: true, useLightMap: true, useVertexAO: true);
+                }
+                else if (n.Contains("Mat_SoleWhite"))
+                {
+                    slots[i] = MakeHeroMat("Vesper_Mat_SoleWhite", 2, Texture2D.whiteTexture, null,
+                        new Color(0.93f, 0.92f, 0.89f), new Color(0.56f, 0.60f, 0.70f), 0.34f, 0.02f, 0.45f, rimSun, 0.0007f, 0.1f, 2f,
+                        default, 0f, useRamp: true, useLightMap: false, useVertexAO: true);
+                }
+                else if (n.Contains("Mat_ZZZSneaker"))
+                {
+                    slots[i] = MakeHeroMat("Vesper_Mat_Sneaker", 2, sneakerTex, fabricNrm,
+                        Color.white, new Color(0.42f, 0.46f, 0.58f), 0.42f, 0.06f, 0.50f, rimSun, 0.0005f, 0.1f, 2f,
+                        default, 0f, useRamp: true, useLightMap: false, useVertexAO: true);
+                    slots[i].SetFloat("_BumpScale", fabricNrm != null ? 0.12f : 0f);
+                    slots[i].mainTextureScale = Vector2.one;
                 }
                 else if (n.Contains("Mat_EmissiveCyan"))
                 {
                     slots[i] = MakeHeroMat("Vesper_Mat_EmissiveCyan", 2, Texture2D.whiteTexture, null,
-                        new Color(0.55f, 0.78f, 0.92f), new Color(0.30f, 0.42f, 0.55f), 0.75f, 0.2f, 0.25f, rimSilver, 0f, 0.1f, 2f,
-                        new Color(0.55f, 0.80f, 0.96f), 1.4f);
+                        new Color(0.55f, 0.82f, 0.98f), new Color(0.32f, 0.46f, 0.62f), 0.78f, 0.25f, 0.50f, rimSun, 0f, 0.1f, 2f,
+                        new Color(0.48f, 0.86f, 1.00f), 2.1f, useRamp: false, useLightMap: false, useVertexAO: false);
                 }
             }
             smr.sharedMaterials = slots;
@@ -541,12 +629,12 @@ public static partial class HarborStage
         model.transform.localPosition = Vector3.zero;
         model.transform.localRotation = Quaternion.identity;
 
-        Material dark = art.Material("Gun graphite", "#434849", .26f, .58f);
-        Material metal = art.Material("Gun steel", "#798185", .44f, .70f);
-        Material polymer = art.Material("Gun ivory polymer", "#BBB7A7", .25f, 0f);
-        Material rubber = art.Material("Gun grip rubber", "#363733", .12f);
-        Material gold = art.Material("Gun gold trim", "#9E8257", .39f, .62f);
-        Material cyan = art.Practical("Gun neon cyan", "#A6BDB8", .8f);
+        Material dark = art.Material("Gun graphite", "#2B3036", .54f, .76f);
+        Material metal = art.Material("Gun steel", "#8D9AA4", .66f, .86f);
+        Material polymer = art.Material("Gun ivory polymer", "#DAD6CA", .40f, .04f);
+        Material rubber = art.Material("Gun grip rubber", "#282A2B", .18f);
+        Material gold = art.Material("Gun gold trim", "#D4A44C", .68f, .85f);
+        Material cyan = art.Practical("Gun neon cyan", "#66EEFF", 1.8f);
 
         foreach (var ren in model.GetComponentsInChildren<MeshRenderer>(true))
         {

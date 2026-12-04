@@ -58,12 +58,12 @@ public static partial class HarborStage
             probe.mode = ReflectionProbeMode.Realtime;
             probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
             probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
-            probe.resolution = 128;
+            probe.resolution = 256;
             probe.size = new Vector3(13.3f,10.7f,27f);
             probe.boxProjection = true;
             probe.blendDistance = 3f;
             probe.cullingMask = ~((1 << 2) | (1 << 4));
-            probe.intensity = .45f;
+            probe.intensity = .78f;
         }
 
         void InspectionBay(Transform shed, Material roof, Material frame, Material lampglow)
@@ -129,8 +129,25 @@ public static partial class HarborStage
             bounce.innerSpotAngle=51f;
             var pilot = NightLight(bay,"Winch pilot practical",new Vector3(3.75f,2.73f,7.5f),LightType.Point,
                 "#FF9F6F",.92f,3.8f);
-            Box(bay,"Pump junction warning bead",pilot.transform.localPosition+Vector3.right*.11f,
+                Box(bay,"Pump junction warning bead",pilot.transform.localPosition+Vector3.right*.11f,
                 new Vector3(.072f,.081f,.069f),lampglow);
+
+            // ZZZ Hollow Industrial overhead bolted pipe run & circular exhaust vents along shed beam (zero colliders)
+            Cylinder(bay, "Overhead high-pressure main pipe", new Vector3(-4.85f, 5.18f, -1.8f),
+                0.38f, 19.2f, paintedTrim, Quaternion.Euler(90f, 0f, 0f));
+            for (float fz = -10.5f; fz <= 7.5f; fz += 3.0f)
+            {
+                Cylinder(bay, "Bolted pipe flange collar", new Vector3(-4.85f, 5.18f, fz),
+                    0.48f, 0.14f, grimed, Quaternion.Euler(90f, 0f, 0f));
+            }
+            for (int v = 0; v < 3; v++)
+            {
+                float vz = -8.5f + v * 6.8f;
+                Cylinder(bay, "Industrial circular exhaust cowl", new Vector3(4.92f, 4.95f, vz),
+                    0.78f, 0.34f, casing, Quaternion.Euler(0f, 0f, 90f));
+                Cylinder(bay, "Exhaust core louver", new Vector3(4.78f, 4.95f, vz),
+                    0.56f, 0.16f, grimed, Quaternion.Euler(0f, 0f, 90f));
+            }
         }
 
         void WorkshopAssets(Transform parent)

@@ -13,9 +13,10 @@ inline void HarborIndirect(inout UnityGI gi, float3 position, half3 normal, half
     float3 border = min(uv, 1.0 - uv);
     half weight = saturate(min(border.x, border.z) * 24.0) * saturate((1.0 - uv.y) * 12.0);
     half cover = (1.0 - transport.a) * weight;
-    gi.indirect.diffuse *= 1.0 - cover * half3(.78, .72, .62);
-    gi.indirect.diffuse += transport.rgb * half3(.85, .76, .62) * (weight * occlusion);
-    gi.indirect.specular *= 1.0 - cover * .36;
+    // ZZZ chiaroscuro: deep cool sapphire-teal skylight shadows + warm bounced sunlight
+    gi.indirect.diffuse *= 1.0 - cover * half3(0.68, 0.52, 0.34);
+    gi.indirect.diffuse += transport.rgb * half3(1.18, 0.96, 0.72) * (weight * occlusion);
+    gi.indirect.specular *= 1.0 - cover * 0.32;
 }
 
 inline half4 LightingPier(SurfaceOutputStandard s, half3 v, UnityGI gi) { return LightingStandard(s, v, gi); }

@@ -32,6 +32,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: 14e5aedeacf684e90b06f93de42b4d07, type: 3}
         m_Scale: {x: 12.8, y: 8.1}
         m_Offset: {x: 0, y: 0}
+    - _RoadWear:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SurfaceMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -39,8 +43,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _AlbedoStrength: 0.68
-    - _BumpScale: 0.35
-    - _Glossiness: 0.22
+    - _BumpScale: 0.36
+    - _Glossiness: 0.24
     - _MeshOcclusion: 0
     - _Metallic: 0
     - _OcclusionStrength: 0.55
@@ -50,6 +54,6 @@ Material:
     - _Weathering: 0
     - _WorldUVScale: 0
     m_Colors:
-    - _Color: {r: 0.75686276, g: 0.7254902, b: 0.6431373, a: 1}
+    - _Color: {r: 0.6509804, g: 0.61960787, b: 0.54901963, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

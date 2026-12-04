@@ -110,6 +110,22 @@ def borough(kind):
         for row in range(12):
             panel("Swaged rolling shutter",5.65,.38+row*.197,.066,1.47,.18,.043,accent,.027,.007)
 
+    # Sixth Street urban facade & rooftop density: guardrails, HVAC chillers, exterior AC condensers, conduits & blade bracket
+    for edge in (-.04, 8.98):
+        tube("Block roof parapet guardrail",[(-7.0,edge,12.16),(7.0,edge,12.16)],.026,"Zinc",2)
+        tube("Block roof parapet midrail",[(-7.0,edge,11.82),(7.0,edge,11.82)],.019,"Zinc",2)
+    for rx in (-6.8, -3.4, 0.0, 3.4, 6.8):
+        tube("Block roof rail post",[(rx,-.04,11.40),(rx,-.04,12.20)],.026,"Zinc",2)
+        tube("Block roof rail rear",[(rx,8.98,11.40),(rx,8.98,12.20)],.026,"Zinc",2)
+    for ax in (-3.3, 1.5, 4.9):
+        panel("Facade wall AC condenser",ax,4.85,-.18,.82,.56,.38,"Chalk",.035,.008)
+        radial("Facade AC fan grille",(ax,-.38,4.85),1,[(0,.21),(-.02,.21)],"Deep",14)
+        tube("AC drain conduit",[(ax+.26,-.12,4.85),(ax+.26,-.06,3.55)],.022,"Zinc",2)
+    panel("Rooftop chillers unit",3.8,12.02,4.8,2.4,1.1,1.5,"Zinc",.06,.014)
+    for vx in (3.2, 4.4):
+        radial("Rooftop chiller fan ring",(vx,4.8,0),2,[(12.56,.35),(12.68,.35)],"Deep",16)
+    tube("Vertical facade power conduit",[(-6.78,-.14,.40),(-6.78,-.14,10.95)],.036,"Deep",2)
+
 
 def ferry_hall():
     width=17.
@@ -132,20 +148,34 @@ def ferry_hall():
         for i in range(9):
             panel("Gold galvanized shutter",x,.38+.237*i,-.076,3.63,.224,.077,"Gold",.036,.008)
     slab("Long maintenance apron brow",2.66,width,-1.19,.31,.22,"Blue",.31)
+    # Clerestory side windows, steel I-beam pilasters & roof ridge monitor (eliminates blank concrete walls)
+    for side in (-1, 1):
+        for bz in (1.5, 4.5, 7.5):
+            panel("Hall exterior pilaster",side*8.48,2.85,bz,.34,5.5,.38,"Blue",.03,.008)
+            if bz < 7.0:
+                panel("Hall clerestory side window",side*8.42,4.25,bz+1.5,.22,.92,2.1,"Glass",.02,.005)
+                panel("Hall clerestory mullion",side*8.48,4.25,bz+1.5,.16,.96,.08,"Zinc",.01,.003)
+    panel("Roof ridge monitor louver",0,11.12,4.55,1.8,.75,7.4,"Blue",.06,.012)
+    panel("Roof monitor side shutter",0,11.12,4.55,1.92,.42,7.1,"Zinc",.02,.006)
 
 
 def skyline(kind):
-    levels=[(0,5.6,4.4,0),(1.4,5.6,4.4,0),(7.7,5.15,4.05,0),
-            (8.0,4.46,3.65,-.28),(9.2,4.46,3.65,-.28),(10.0,2.1 if kind else 3.6,2.92,.4 if kind else -.2)]
+    # Multi-tier ZZZ New Eridu megastructures with recessed glass curtain ribbons & rooftop spire arrays
+    levels=[(0,5.8,4.6,0),(1.8,5.8,4.6,0),(6.4,5.4,4.25,0),
+            (6.8,4.7,3.8,-.22),(9.2,4.7,3.8,-.22),(10.2,2.6 if kind else 3.8,3.0,.35 if kind else -.2)]
     section("Stepped port skyline mass",
-            [[(x+shift,y,z) for x,y in chamfered(w,d,.29)] for z,w,d,shift in levels],
-            lambda i,j:"Ceramic" if kind else "Chalk",.038)
-    for level in range(1,6):
-        z=1.42+level*.99
+            [[(x+shift,y,z) for x,y in chamfered(w,d,.32)] for z,w,d,shift in levels],
+            lambda i,j:"Ceramic" if kind else "Chalk",.042)
+    for level in range(1,7):
+        z=1.35+level*1.08
         for side in (-1,1):
-            panel("Recessed skyline window ribbon",0,z,side*2.14,4.41,.42,.03,"Glass",.06,.004)
+            panel("Recessed skyline window ribbon",0,z,side*2.26,4.85,.56,.05,"Glass",.06,.004)
+            for fin in (-1.8, -.9, 0.0, .9, 1.8):
+                panel("Skyline facade fin",fin,z,side*2.28,.12,.64,.08,"Zinc",.01,.003)
+    panel("Skyline mechanical penthouse",0,10.65,0,2.8,1.1,2.2,"Deep",.08,.012)
     if kind:
-        radial("Comms port mast",(.43,.9,0),2,[(9.9,.088),(11.93,.027)],"Zinc",10)
+        radial("Comms port mast",(.43,.9,0),2,[(10.4,.095),(13.2,.025)],"Zinc",12)
+        tube("Tower cross relay",[(-.95,.9,12.2),(1.81,.9,12.2)],.028,"Amber",2)
 
 
 def dock_crane():
@@ -260,13 +290,27 @@ def service_ferry():
     for side in (-1,1):
         for y in (-2.11,-1.1,-.09,.94,1.97):
             polygon("Recessed observation window",chamfered(.78,.42,.069,y,2.04),
-                    side*1.227,side*1.322,"Glass",axis=0,bevel=.027)
+                    side*1.227,side*1.322,"VehicleGlass",axis=0,bevel=.027)
+        # Hanging rubber tire gunwale fenders, deck safety railings & orange/white marine life-rings (Ref 1 Port Elpis)
+        for fy in (-2.9, -1.2, 0.5, 2.2):
+            radial("Gunwale rubber tire fender",(side*1.76,fy,.72),0,[(-.11,.24),(.11,.24)],"Rubber",16)
+            panel("Life-ring cabin bracket",side*1.28,1.62,fy+.4,.05,.38,.38,"Red",.14,.01)
+            panel("Life-ring chalk stripe",side*1.30,1.62,fy+.4,.04,.18,.18,"Chalk",.06,.006)
+        tube("Aft deck safety rail",[(side*1.58,2.75,1.66),(side*1.58,5.35,1.66)],.028,"Zinc",2)
+        for py in (2.8, 3.65, 4.5, 5.3):
+            tube("Aft deck stanchion",[(side*1.58,py,1.12),(side*1.58,py,1.68)],.026,"Zinc",2)
     for x in (-.68,0,.68):
-        panel("Wheelhouse front window",x,2.864,-1.98,.48,.37,.13,"Glass",.069,.025)
+        panel("Wheelhouse front window",x,2.864,-1.98,.48,.37,.13,"VehicleGlass",.069,.025)
+    # Bow push-fender, aft winch drum & painted stack bands
+    panel("Bow rubber push bumper",0,.74,-6.82,.96,.52,.36,"Rubber",.09,.02)
+    radial("Aft mooring winch drum",(0,4.35,0),0,[(-.45,.28),(.45,.28)],"Zinc",16)
+    panel("Deck cargo locker",0,1.52,3.9,1.35,.78,.95,"Jade",.05,.012)
     panel("Wheelhouse molded bonnet",0,2.89,-1.89,2.25,.83,2.24,"Chalk",.13,.049)
     slab("Wheelhouse overhang",3.28,2.33,-2.04,.49,.24,"Blue",.17)
     radial("Radar mast",(0,-.72,0),2,[(3.38,.094),(4.31,.042)],"Zinc",16)
+    panel("Spinning radar scanner bar",0,4.16,-.72,1.15,.09,.11,"Chalk",.02,.005)
     tube("Signal antenna crossbar",[(-.89,-.72,4.16),(.89,-.72,4.16)],.018,"Deep",2)
+    panel("Navigation star lamp",.92,4.16,-.72,.08,.09,.08,"Amber",.02,.004)
     radial("Service stack",(.68,1.8,0),2,[(2.53,.23),(3.18,.23),(3.24,.28)],"Red",24)
 
 
