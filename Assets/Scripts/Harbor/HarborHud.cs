@@ -127,6 +127,11 @@ public sealed partial class ThirdPersonGame
                 openingGlyphs[i] = new GUIContent(OpeningTitle[i].ToString());
         }
 
+        // Once the fade has started, keep the glyph layout. Rebuilding it when the
+        // game view size jitters repacks the font atlas and the letters hitch.
+        if (openingCachedSize > 0 && titleElapsed > 0.05f)
+            return;
+
         if (openingCachedSize == size
             && Mathf.Approximately(openingCachedWidth, width)
             && Mathf.Approximately(openingCachedHeight, height))
@@ -290,71 +295,63 @@ public sealed partial class ThirdPersonGame
         bool critical = fraction <= .28f;
         float warning = critical ? .5f + .5f * Mathf.Sin(Time.unscaledTime * 7.1f) : 0f;
 
-        const float portraitSize = 52f;
-        var frame = new Rect(x, y, portraitSize, portraitSize);
-        FillRounded(frame, new Color(0f, 0f, 0f, .94f), 8f);
-        FillRounded(new Rect(frame.x + 2f, frame.y + 2f, frame.width - 4f, frame.height - 4f),
-            critical ? Color.Lerp(ZzzHpLow, Ivory, .35f + warning * .4f) : new Color32(214, 220, 226, 255), 7f);
-        var portrait = new Rect(frame.x + 3.5f, frame.y + 3.5f, frame.width - 7f, frame.height - 7f);
-        FillRounded(portrait, new Color32(12, 13, 16, 255), 6f);
+        // One sheared plate: hard portrait, thick HP, a static energy track, then two standby frames.
+        const float shear = -.42f;
+        float pivotY = y + 28f;
+        Matrix4x4 previous = Skew(pivotY, shear);
+
+        var portrait = new Rect(x, y + 2f, 46f, 40f);
+        Fill(new Rect(portrait.x - 2f, portrait.y - 2f, portrait.width + 4f, portrait.height + 4f), new Color32(6, 7, 9, 255));
+        Fill(new Rect(portrait.x - 1f, portrait.y - 1f, portrait.width + 2f, portrait.height + 2f),
+            critical ? Color.Lerp(ZzzHpLow, Ivory, warning) : new Color32(186, 194, 202, 255));
+        Fill(portrait, new Color32(10, 11, 14, 255));
         if (profileArt != null)
-            GUI.DrawTexture(portrait, profileArt, ScaleMode.ScaleAndCrop, true, 0f, Color.white,
-                Vector4.zero, Vector4.one * 6f);
-        Type(new Rect(frame.x + 2f, frame.yMax - 14f, 22f, 12f), "01",
-            9, Ivory, true, TextAnchor.MiddleCenter, true, 0f, .8f);
+            GUI.DrawTexture(portrait, profileArt, ScaleMode.ScaleAndCrop, true);
+        Fill(new Rect(portrait.x, portrait.yMax - 11f, 18f, 11f), new Color(0f, 0f, 0f, .72f));
+        Type(new Rect(portrait.x, portrait.yMax - 12f, 18f, 12f), "01",
+            9, Ivory, true, TextAnchor.MiddleCenter, true, 0f, .7f);
 
-        float barX = frame.xMax + 6f;
-        float barW = 198f;
-        float barH = 14f;
-        float barY = frame.center.y - barH * .5f + 4f;
-        Type(new Rect(barX, barY - 16f, 120f, 14f), "VESPER",
-            11, Ivory, true, TextAnchor.MiddleLeft, true, -.08f, .9f);
+        float barX = portrait.xMax + 5f;
+        float barW = 188f;
+        Type(new Rect(barX + 2f, portrait.y - 1f, 110f, 13f), "VESPER",
+            12, Ivory, true, TextAnchor.MiddleLeft, true, -.04f, .8f);
 
-        var track = new Rect(barX, barY, barW, barH);
-        Matrix4x4 previous = Skew(track.center.y, -.16f);
-        FillRounded(new Rect(track.x - 1.5f, track.y - 1.5f, track.width + 3f, track.height + 3f),
-            new Color(0f, 0f, 0f, .92f), 2f);
-        FillRounded(track, new Color32(8, 9, 12, 255), 2f);
-        var inner = new Rect(track.x + 1.2f, track.y + 1.2f, track.width - 2.4f, track.height - 2.4f);
+        var hp = new Rect(barX, portrait.y + 14f, barW, 13f);
+        Fill(new Rect(hp.x - 1.5f, hp.y - 1.5f, hp.width + 3f, hp.height + 3f), new Color32(4, 5, 7, 255));
+        Fill(hp, new Color32(12, 14, 16, 255));
         float ghost = Mathf.Clamp01(shownHealth);
         if (ghost > fraction + .012f)
-            FillRounded(new Rect(inner.x, inner.y, inner.width * ghost, inner.height),
-                new Color(.85f, .9f, .94f, .55f), 1.5f);
+            Fill(new Rect(hp.x, hp.y, hp.width * ghost, hp.height), new Color(.75f, .8f, .84f, .45f));
         if (fraction > .001f)
         {
-            var fill = new Rect(inner.x, inner.y, Mathf.Max(inner.height, inner.width * fraction), inner.height);
+            var fill = new Rect(hp.x, hp.y, Mathf.Max(3f, hp.width * fraction), hp.height);
             Color prev = GUI.color;
-            Color pulse = critical ? Color.Lerp(Color.white, new Color(1f, .72f, .55f), warning) : Color.white;
-            GUI.color = DisplayColor(pulse);
-            GUI.DrawTextureWithTexCoords(fill, PartyHealthFill(critical), new Rect(0f, 0f, fraction, 1f));
+            GUI.color = DisplayColor(critical ? Color.Lerp(Color.white, new Color(1f, .7f, .5f), warning) : Color.white);
+            GUI.DrawTextureWithTexCoords(fill, PartyHealthFill(critical), new Rect(0f, 0f, Mathf.Clamp01(fraction), 1f));
             GUI.color = prev;
-            Fill(new Rect(fill.x + 1f, fill.y + .4f, Mathf.Max(0f, fill.width - 2f), 1.6f), new Color(1f, 1f, 1f, .45f));
-            for (int i = 1; i < 8; i++)
-            {
-                float tick = inner.x + inner.width * i / 8f;
-                if (tick > fill.xMax) break;
-                Fill(new Rect(tick, inner.y, 1f, inner.height), new Color(0f, 0f, 0f, .35f));
-            }
+            Fill(new Rect(fill.x, fill.y, fill.width, 2f), new Color(1f, 1f, 1f, .28f));
         }
-        GUI.matrix = previous;
-        Type(new Rect(barX, barY - 1f, barW - 4f, barH), player.Health + "/" + player.MaxHealth,
-            12, Ivory, true, TextAnchor.MiddleRight, true, -.08f, 1.15f);
+        Type(new Rect(hp.x, hp.y - 1f, hp.width - 4f, hp.height + 2f), player.Health + "/" + player.MaxHealth,
+            11, Ivory, true, TextAnchor.MiddleRight, true, 0f, 1f);
 
-        DrawReserveSlot(barX + barW + 10f, frame.center.y, new Color32(92, 96, 104, 255));
-        DrawReserveSlot(barX + barW + 78f, frame.center.y, new Color32(72, 70, 78, 255));
+        var energy = new Rect(barX, hp.yMax + 3f, barW, 4f);
+        Fill(energy, new Color32(8, 12, 18, 255));
+        Fill(new Rect(energy.x, energy.y, energy.width * .22f, energy.height), new Color32(48, 168, 214, 255));
+
+        DrawStandby(barX + barW + 8f, portrait.y + 6f);
+        DrawStandby(barX + barW + 8f + 62f, portrait.y + 6f);
+        GUI.matrix = previous;
     }
 
-    void DrawReserveSlot(float x, float midY, Color mark)
+    void DrawStandby(float x, float y)
     {
-        var face = new Rect(x, midY - 13f, 26f, 26f);
-        FillRounded(face, new Color(0f, 0f, 0f, .9f), 5f);
-        FillRounded(new Rect(face.x + 2f, face.y + 2f, face.width - 4f, face.height - 4f),
-            new Color32(18, 19, 22, 255), 4f);
-        FillRounded(new Rect(face.center.x - 4f, face.center.y - 4f, 8f, 8f), mark, 2f);
-        var bar = new Rect(face.xMax + 4f, midY - 2.5f, 36f, 5f);
-        FillRounded(bar, new Color(0f, 0f, 0f, .85f), 1.5f);
-        FillRounded(new Rect(bar.x + .6f, bar.y + .6f, 8f, bar.height - 1.2f),
-            new Color(mark.r, mark.g, mark.b, .55f), 1f);
+        var face = new Rect(x, y, 22f, 26f);
+        Fill(new Rect(face.x - 1.5f, face.y - 1.5f, face.width + 3f, face.height + 3f), new Color32(6, 7, 9, 255));
+        Fill(face, new Color32(16, 18, 22, 255));
+        Fill(new Rect(face.x + 4f, face.y + 7f, face.width - 8f, 8f), new Color32(42, 46, 52, 255));
+        var bar = new Rect(x, face.yMax + 3f, 34f, 4f);
+        Fill(new Rect(bar.x - 1f, bar.y - 1f, bar.width + 2f, bar.height + 2f), new Color32(4, 5, 7, 255));
+        Fill(bar, new Color32(18, 22, 26, 255));
     }
 
     Texture2D partyHealthFill, partyHealthCritical;
@@ -469,10 +466,6 @@ public sealed partial class ThirdPersonGame
             34, ink, true, TextAnchor.MiddleRight, true, -.16f, 1.6f);
         Type(new Rect(rightEdge - 96f, y + 14f, 92f, 16f), "/" + player.Reserve,
             14, Steel, true, TextAnchor.MiddleRight, false, -.1f);
-        var pip = new Rect(rightEdge - 90f, y - 16f, 7f, 7f);
-        FillRounded(pip, Mint, 2f);
-        if (!automatic)
-            FillRounded(new Rect(pip.x + 1.7f, pip.y + 1.7f, pip.width - 3.4f, pip.height - 3.4f), ZzzFace, 1f);
     }
 
     void EnsureClusterArt()
@@ -831,8 +824,7 @@ public sealed partial class ThirdPersonGame
         Control(right, y, "SHIFT", "HOLD TO SPRINT");
         Control(right, y + 44f, "SPACE", "JUMP");
         Control(right, y + 88f, "R", "RELOAD");
-        Control(right, y + 132f, "V", "SWITCH FIRE MODE");
-        Control(right, y + 176f, "ESC", "PAUSE / BACK");
+        Control(right, y + 132f, "ESC", "PAUSE / BACK");
         if (MenuButton(new Rect(x, dock.yMax - 72f, 270f, 43f), "BACK TO PAUSE", "ESC"))
             pauseShowControls = false;
     }

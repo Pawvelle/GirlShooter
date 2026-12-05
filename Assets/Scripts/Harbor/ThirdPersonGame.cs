@@ -58,7 +58,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     const float BulletSpeed = 225f;
     const float ZeroRange = 35f;
     const float BulletGravity = 19f;
-    const float TapWindow = .125f;
     const int MaxDashCharges = 2;
     const float DashRechargeDuration = 3.2f;
     const float DashDuration = 0.28f;
@@ -93,8 +92,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     Phase phase;
     float yaw, pitch, fall, recoilPitch, recoilYaw, spread, hitFlash, damageFlash;
     float savedTimeScale = 1f;
-    bool aim, crouched, sprint, firingInput, automatic = true, wasGrounded = true;
-    double bufferedShotUntil = -1d;
+    bool aim, crouched, sprint, firingInput, wasGrounded = true;
     float aimBlend, sprintBlend, slideBlend, cameraBank, reticleBloom;
     float pitchRecovery, yawRecovery;
     float dashCharges = MaxDashCharges;
@@ -168,6 +166,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         titleElapsed = 0f;
         openingExitAt = -1f;
         openingExitElapsed = 0f;
+        openingCachedSize = 0;
     }
 
     void Update()
@@ -185,12 +184,14 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             }
             else
             {
-                titleElapsed += Mathf.Min(rawDt, 1f / 30f);
+                // Follow real time. Capping every frame at 1/30 made the fade crawl and
+                // hitch whenever the editor frame was longer than that.
+                titleElapsed += Mathf.Min(rawDt, 0.05f);
             }
 
             if (openingExitAt >= 0f)
             {
-                openingExitElapsed += Mathf.Min(rawDt, 1f / 30f);
+                openingExitElapsed += Mathf.Min(rawDt, 0.05f);
                 if (openingExitElapsed >= OpeningExitDuration)
                 {
                     Begin();
@@ -324,7 +325,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         velocity = locomotionVelocity = Vector3.zero;
         aim = crouched = sprint = firingInput = false;
         wasGrounded = true;
-        automatic = true;
         aimBlend = sprintBlend = slideBlend = cameraBank = pitchRecovery = yawRecovery = reticleBloom = 0f;
         dashCharges = MaxDashCharges;
         dashLeft = 0f;
@@ -338,7 +338,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         firedRounds = landedRounds = 0;
         ResetCombatPresentation();
         shownHealth = 1f;
-        bufferedShotUntil = -1d;
         roundRevealedAt = Time.unscaledTime;
         openingExitAt = -1f;
         cameraMotion = stride = 0f;
@@ -423,7 +422,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         bool shiftDown = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
         sprintHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         aim = Input.GetMouseButton(1);
-        ReadFireInput(Input.GetMouseButton(0), Input.GetMouseButtonDown(0), Input.GetKeyDown(KeyCode.V));
+        ReadFireInput(Input.GetMouseButton(0), Input.GetMouseButtonDown(0));
 
         slideCooldown = Mathf.Max(0f, slideCooldown - dt);
         if (Input.GetKeyDown(KeyCode.C))
@@ -484,18 +483,9 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         damageFlash -= dt;
     }
 
-    void ReadFireInput(bool triggerHeld, bool triggerPressed, bool modePressed)
+    void ReadFireInput(bool triggerHeld, bool triggerPressed)
     {
-        // V is the only fire-mode toggle. Ignore it during a slide so that maneuver cannot flip auto.
-        if (modePressed && slideLeft <= 0f)
-        {
-            automatic = !automatic;
-            bufferedShotUntil = -1d;
-        }
-        // AUTO follows the held trigger, while SEMI consumes a single press.
-        if (!automatic && triggerPressed)
-            bufferedShotUntil = Time.unscaledTimeAsDouble + TapWindow;
-        firingInput = automatic ? triggerHeld || triggerPressed : Time.unscaledTimeAsDouble <= bufferedShotUntil;
+        firingInput = triggerHeld || triggerPressed;
     }
 
     bool CeilingClear()
@@ -763,12 +753,11 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         muzzleBlocked = MuzzleObstructed(player, origin);
         if (Input.GetKeyDown(KeyCode.R) || (firingInput && player.Ammo == 0))
         {
-            if (player.StartReload()) bufferedShotUntil = -1d;
+            player.StartReload();
             return;
         }
-        if (!firingInput || muzzleBlocked || !player.TryFire(automatic)) return;
+        if (!firingInput || muzzleBlocked || !player.TryFire(true)) return;
 
-        bufferedShotUntil = -1d;
         firedRounds++;
         cameraMotion = aim ? 0.006f : 0.011f;
         camKickPitchVel -= aim ? 4.8f : 7.5f;
@@ -885,7 +874,12 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         if (collider == null) return false;
         // Movement boxes keep the body out of walls. They are not cover.
         if (collider.gameObject.layer == FacadeGuardLayer) return false;
-        if (collider.name == "Building collision") return false;
+        // Coarse movement volumes. Large ones sit beside the visible mesh and were stopping shots in the air.
+        if (collider is BoxCollider box && collider.name.IndexOf("collision", System.StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            Vector3 world = Vector3.Scale(box.size, collider.transform.lossyScale);
+            if (world.x > 2.5f || world.z > 2.5f) return false;
+        }
         var fighter = collider.GetComponentInParent<HarborFighter>();
         if (fighter != null && (fighter == owner || fighter.Health == 0)) return false;
         return true;
@@ -1302,12 +1296,13 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         var source = filter.transform;
         var cover = new GameObject(source.name);
         cover.layer = CoverSurfaceLayer;
-        cover.transform.SetParent(parent, false);
-        cover.transform.SetPositionAndRotation(source.position, source.rotation);
-        cover.transform.localScale = source.lossyScale;
+        // Parent under the renderer so the collider matches its triangles. Copying
+        // lossyScale onto a new rotation inflated meshes into invisible walls.
+        cover.transform.SetParent(source, false);
+        cover.transform.localPosition = Vector3.zero;
+        cover.transform.localRotation = Quaternion.identity;
+        cover.transform.localScale = Vector3.one;
         var shape = cover.AddComponent<MeshCollider>();
-        // The body is kept off these meshes by the layer matrix below. Queries still hit them,
-        // so shots stop on the visible surface instead of the movement boxes.
         shape.excludeLayers = 0;
         shape.sharedMesh = filter.sharedMesh;
     }
