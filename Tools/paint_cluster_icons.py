@@ -84,8 +84,8 @@ def base_disc(n, gold=False):
     x, y = grid(n)
     c = (n - 1) / 2
     r = np.hypot(x - c, y - c)
-    outer = n * 0.485
-    inner = n * 0.355
+    outer = n * 0.490
+    inner = n * 0.318
     img = np.zeros((n, n, 4), np.float32)
     # soft contact shadow
     shadow = cov(r - (outer + n * 0.03))
@@ -132,24 +132,19 @@ def paint_attack():
     c = (n - 1) / 2
     white = np.array([246, 248, 250], np.float32)
     r = np.hypot(x - c, y - c)
-    # Two concentric rings with a crossed burst inside, and four short ticks breaking the outer ring.
-    outer = cov(np.abs(r - n * 0.255) - n * 0.022)
-    inner = cov(np.abs(r - n * 0.145) - n * 0.018)
-    # Cardinal cross, stopped between the rings, with a round hole at the hub.
-    cross = cov(np.minimum(np.abs(x - c), np.abs(y - c)) - n * 0.030)
-    cross *= cov(r - n * 0.228)
-    cross *= 1.0 - cov(r - n * 0.048)
-    # Diagonal slash pair, shorter, so the mark reads as an impact and not a wheel.
-    diag = np.minimum(np.abs((x - c) - (y - c)), np.abs((x - c) + (y - c))) / math.sqrt(2)
-    slash = cov(diag - n * 0.015) * cov(r - n * 0.125) * (1.0 - cov(r - n * 0.055))
-    ticks = np.zeros((n, n), np.float32)
-    for k in range(4):
-        a = k * math.pi / 2 + math.pi / 4
-        p0 = np.array([c + math.cos(a) * n * 0.228, c + math.sin(a) * n * 0.228])
-        p1 = np.array([c + math.cos(a) * n * 0.318, c + math.sin(a) * n * 0.318])
-        ticks = np.maximum(ticks, cov(stroke_discs(n, [p0, p1], n * 0.013)))
-    icon = np.clip(outer + inner + cross + slash + ticks, 0, 1)
-    over(img, white, icon * cov(r - n * 0.345))
+    # Three separated slash-arcs plus a hub, so the mark stays a strike and not a wheel.
+    hub = cov(r - n * 0.026)
+    slashes = np.zeros((n, n), np.float32)
+    for a0, sweep, rad, width in (
+        (0.15, 2.05, 0.235, 0.026),
+        (2.55, 1.7, 0.155, 0.024),
+        (4.35, 1.25, 0.078, 0.020),
+    ):
+        ang = np.linspace(a0, a0 + sweep, 48)
+        pts = np.stack([c + np.cos(ang) * n * rad, c + np.sin(ang) * n * rad], axis=1)
+        slashes = np.maximum(slashes, cov(stroke_discs(n, pts, n * width)))
+    icon = np.clip(hub + slashes, 0, 1)
+    over(img, white, icon * cov(r - n * 0.305))
     return img
 
 
@@ -160,10 +155,10 @@ def paint_dash():
     c = (n - 1) / 2
     white = np.array([244, 246, 248], np.float32)
     # three stacked upward chevrons, rank-insignia weight
-    span = n * 0.188
-    drop = n * 0.070
-    thick = n * 0.030
-    gap = n * 0.112
+    span = n * 0.210
+    drop = n * 0.078
+    thick = n * 0.034
+    gap = n * 0.108
     icon = np.zeros((n, n), np.float32)
     for i in range(3):
         tip_y = c - gap + i * gap
@@ -172,7 +167,7 @@ def paint_dash():
         right = np.array([c + span, tip_y + drop])
         icon = np.maximum(icon, cov(stroke_discs(n, [left, tip, right], thick)))
     r = np.hypot(x - c, y - c)
-    over(img, white, icon * cov(r - n * 0.34))
+    over(img, white, icon * cov(r - n * 0.300))
     return img
 
 
@@ -181,7 +176,7 @@ def paint_skill():
     img = base_disc(n)
     x, y = grid(n)
     c = (n - 1) / 2
-    outer, inner = n * 0.312, n * 0.150
+    outer, inner = n * 0.325, n * 0.132
     verts = []
     for i in range(8):
         ang = -math.pi / 2 + i * math.pi / 4
@@ -206,18 +201,19 @@ def paint_switch():
     n = SRC
     img = base_disc(n, gold=True)
     c = (n - 1) / 2
-    # Two thick hooks on the black core. The upper one rides the top and turns
-    # down on the right; the lower one is its point reflection, with a gap between.
-    rad = n * 0.175
-    ang = np.linspace(math.pi * 1.08, math.pi * 1.92, 42)
-    upper = np.stack([c - n * 0.02 + np.cos(ang) * rad, c - n * 0.07 + np.sin(ang) * rad], axis=1)
-    tail = np.stack([
-        upper[-1],
-        upper[-1] + np.array([n * 0.01, n * 0.09]),
-    ])
-    upper = np.vstack([upper, tail])
+    s = n * 0.46
+    # Two facing hooks: the upper runs across the top and turns down on the right,
+    # the lower is its point reflection. A gap stays open through the middle.
+    upper = np.array([
+        [c - s * 0.22, c - s * 0.02],
+        [c - s * 0.42, c - s * 0.18],
+        [c - s * 0.42, c - s * 0.42],
+        [c + s * 0.18, c - s * 0.42],
+        [c + s * 0.42, c - s * 0.22],
+        [c + s * 0.42, c + s * 0.02],
+    ], np.float32)
     pts2 = (2 * c) - upper[::-1]
-    thick = n * 0.046
+    thick = n * 0.055
     x, y = grid(n)
     r = np.hypot(x - c, y - c)
     gold = np.array([255, 206, 32], np.float32)
@@ -249,7 +245,7 @@ def paint_ult():
         # thicken the outer half
         icon = np.maximum(icon, cov(stroke_discs(n, pts[len(pts) // 3:], n * 0.048)))
     r = np.hypot(x - c, y - c)
-    over(img, ink, icon * (1 - cov(r - n * 0.055)) * cov(r - n * 0.34))
+    over(img, ink, icon * (1 - cov(r - n * 0.055)) * cov(r - n * 0.300))
     # punch a clean eye so the star sits in a hole
     eye = cov(r - n * 0.07)
     img[..., :3] = np.where(eye[..., None] > 0.5,

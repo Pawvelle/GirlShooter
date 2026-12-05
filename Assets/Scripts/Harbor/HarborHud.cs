@@ -91,20 +91,20 @@ public sealed partial class ThirdPersonGame
     {
         var screen = new Rect(0f, 0f, w, h);
         Fill(screen, Color.black);
-        if (Event.current.type == EventType.Repaint)
+        float fade = OpeningFade();
+        if (fade > 0.001f)
         {
-            int size = Mathf.Max(1, Mathf.RoundToInt(OpeningFontSize * scale));
-            PrepareOpeningTitle(Screen.width, Screen.height, size);
-            float fade = OpeningFade();
-            if (fade > 0.001f)
-            {
-                Matrix4x4 matrix = GUI.matrix;
-                GUI.matrix = Matrix4x4.identity;
-                openingStyle.normal.textColor = Tint(OpeningInk, fade);
-                for (int i = 0; i < openingGlyphs.Length; i++)
-                    GUI.Label(openingGlyphRects[i], openingGlyphs[i], openingStyle);
-                GUI.matrix = matrix;
-            }
+            float cx = w * .5f, cy = h * .46f;
+            var accent = new Color32(255, 204, 48, 255);
+            Fill(new Rect(cx - 250f, cy - 4f, 78f, 3f), Tint(accent, fade));
+            Fill(new Rect(cx + 172f, cy - 4f, 78f, 3f), Tint(accent, fade));
+            Type(new Rect(cx - 300f, cy - 78f, 600f, 72f), "HARBOR",
+                64, Tint(Ivory, fade), true, TextAnchor.MiddleCenter, true, -.14f, 1.6f);
+            Type(new Rect(cx - 300f, cy + 2f, 600f, 26f), "NIGHT PATROL",
+                16, Tint(accent, fade), true, TextAnchor.MiddleCenter, false, -.06f);
+            var pill = new Rect(cx - 86f, cy + 52f, 172f, 22f);
+            FillRounded(pill, new Color(0f, 0f, 0f, .88f * fade), 11f);
+            Type(pill, "CLICK   OR   ENTER", 12, Tint(Ivory, fade), true, TextAnchor.MiddleCenter);
         }
         if (GUI.Button(screen, GUIContent.none, GUIStyle.none) && titleElapsed >= OpeningHoldBlack) RequestStart();
     }
@@ -293,7 +293,7 @@ public sealed partial class ThirdPersonGame
 
         const float portraitSize = 56f;
         var frame = new Rect(x, y, portraitSize, portraitSize);
-        var plate = new Rect(frame.xMax - 10f, y + 11f, 248f, 34f);
+        var plate = new Rect(frame.xMax - 8f, y + 8f, 286f, 40f);
         FillRounded(plate, new Color(0f, 0f, 0f, .78f), 8f);
         Color frameInk = critical ? Color.Lerp(ZzzHpLow, Ivory, .3f + warning * .7f) : Ivory;
         FillRounded(frame, frameInk, 10f);
@@ -303,7 +303,7 @@ public sealed partial class ThirdPersonGame
             GUI.DrawTexture(portrait, profileArt, ScaleMode.ScaleAndCrop, true, 0f, Color.white,
                 Vector4.zero, Vector4.one * 8f);
 
-        float barH = 15f;
+        float barH = 18f;
         float barX = frame.xMax + 8f;
         float barY = plate.center.y - barH * .5f;
         float barW = plate.xMax - barX - 10f;
@@ -355,9 +355,9 @@ public sealed partial class ThirdPersonGame
         float pop = Mathf.Clamp01(1f - (Time.unscaledTime - comboSeenAt) * 8f);
         float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(life / .16f));
         bool maximum = comboCount >= 8;
-        Type(new Rect(x - 8f, y - 14f - pop * 6f, 196f, 82f), comboCount.ToString("00"),
-            Mathf.RoundToInt(58f + pop * 8f), Tint(Ivory, alpha), true,
-            TextAnchor.MiddleLeft, true, -.22f, 2.3f);
+        Type(new Rect(x - 6f, y - 18f - pop * 6f, 250f, 86f), comboCount.ToString("0000"),
+            Mathf.RoundToInt(62f + pop * 8f), Tint(Ivory, alpha), true,
+            TextAnchor.MiddleLeft, true, -.2f, 2.6f);
         Type(new Rect(x + 2f, y + 64f, 170f, 22f), maximum ? "MAXIMUM" : "CHAIN",
             16, Tint(maximum ? ZzzMax : ZzzChain, alpha), true,
             TextAnchor.MiddleLeft, true, -.18f, 1.25f);
@@ -367,15 +367,15 @@ public sealed partial class ThirdPersonGame
     void DrawSkillCluster(float right, float bottom)
     {
         EnsureClusterArt();
-        const float d = 50f;
-        const float step = 58f;
-        float y = bottom - 52f;
-        float goldX = right - 30f;
+        const float d = 52f;
+        const float step = 60f;
+        float y = bottom - 50f;
+        float goldX = right - 32f;
         var jump = new Vector2(goldX, y);
         var skill = new Vector2(goldX - step, y);
         var dodge = new Vector2(goldX - step * 2f, y);
         var attack = new Vector2(goldX - step * 3f, y);
-        var ult = new Vector2(goldX, y - 76f);
+        var ult = new Vector2(goldX, y - 70f);
 
         DrawMagazine(attack.x - 32f, y);
 
@@ -731,41 +731,41 @@ public sealed partial class ThirdPersonGame
             return;
         }
 
-        var dock = new Rect(w - 486f, h * .5f - 245f, 430f, 490f);
-        MenuSurface(dock, "PAUSED", Lime);
-        float x = dock.x + 26f;
-        float width = dock.width - 52f;
-        float y = dock.y + 117f;
+        var dock = new Rect(w * .5f - 214f, h * .5f - 214f, 428f, 428f);
+        MenuSurface(dock, "PAUSED", MenuYellow);
+        float x = dock.x + 28f;
+        float width = dock.width - 56f;
+        float y = dock.y + 86f;
 
-        Setting(new Rect(x, y, width, 48f), "AIM SENSITIVITY", ref mouseScale, .45f, 1.8f);
-        Setting(new Rect(x, y + 56f, width, 48f), "MASTER AUDIO", ref masterVolume, 0f, 1f);
+        Setting(new Rect(x, y, width, 46f), "AIM SENSITIVITY", ref mouseScale, .45f, 1.8f);
+        Setting(new Rect(x, y + 52f, width, 46f), "MASTER AUDIO", ref masterVolume, 0f, 1f);
         AudioListener.volume = masterVolume;
 
-        if (MenuButton(new Rect(x, y + 125f, width, 51f), "RESUME", "ESC", primary: true))
+        if (MenuButton(new Rect(x, y + 116f, width, 46f), "RESUME", "ESC", primary: true))
         {
             SetPhase(Phase.Play);
             return;
         }
-        if (MenuButton(new Rect(x, y + 184f, width, 43f), "CONTROLS"))
+        if (MenuButton(new Rect(x, y + 170f, width, 40f), "CONTROLS"))
         {
             pauseShowControls = true;
             return;
         }
-        if (MenuButton(new Rect(x, y + 235f, width, 43f), "RESTART"))
+        if (MenuButton(new Rect(x, y + 216f, width, 40f), "RESTART"))
         {
             Begin();
             return;
         }
-        if (MenuButton(new Rect(x, y + 286f, width, 43f), "RETURN TO TITLE"))
+        if (MenuButton(new Rect(x, y + 262f, width, 40f), "RETURN TO TITLE"))
             SetPhase(Phase.Title);
     }
 
     void DrawControls(float w, float h)
     {
-        var dock = new Rect(w * .5f - 337f, h * .5f - 245f, 674f, 490f);
-        MenuSurface(dock, "CONTROLS", Lime);
-        float x = dock.x + 26f;
-        float y = dock.y + 118f;
+        var dock = new Rect(w * .5f - 330f, h * .5f - 230f, 660f, 460f);
+        MenuSurface(dock, "CONTROLS", MenuYellow);
+        float x = dock.x + 28f;
+        float y = dock.y + 88f;
         float right = x + 316f;
         Control(x, y, "WASD", "MOVE");
         Control(x, y + 44f, "LMB", "FIRE");
@@ -785,12 +785,12 @@ public sealed partial class ThirdPersonGame
     void DrawResult(float w, float h)
     {
         bool won = phase == Phase.Win;
-        var dock = new Rect(w * .5f - 231f, h * .5f - 176f, 462f, 352f);
-        MenuSurface(dock, won ? "SECTOR CLEARED" : "OPERATOR DOWN", won ? Mint : Crimson);
+        var dock = new Rect(w * .5f - 236f, h * .5f - 168f, 472f, 336f);
+        MenuSurface(dock, won ? "SECTOR CLEARED" : "OPERATOR DOWN", won ? MenuYellow : Crimson);
         int seconds = Mathf.FloorToInt(roundTime);
         int neutralized = opponentSpawns.Length - bots.Count;
         string accuracy = firedRounds > 0 ? Mathf.RoundToInt(100f * landedRounds / firedRounds) + "%" : "—";
-        float x = dock.x + 26f, y = dock.y + 114f;
+        float x = dock.x + 28f, y = dock.y + 96f;
         ResultValue(x, y, "ELIMINATED", neutralized.ToString("00"));
         ResultValue(x + 135f, y, "ACCURACY", accuracy);
         ResultValue(x + 271f, y, "TIME", $"{seconds / 60:00}:{seconds % 60:00}");
@@ -804,33 +804,33 @@ public sealed partial class ThirdPersonGame
             SetPhase(Phase.Title);
     }
 
+    static readonly Color MenuYellow = new Color32(255, 204, 48, 255);
+
     void MenuSurface(Rect rect, string title, Color accent)
     {
-        Plate(rect, Panel, -.085f);
-        var band = new Rect(rect.x + 16f, rect.y + 17f, rect.width - 32f, 75f);
-        Plate(band, accent, -.19f);
-        Type(new Rect(band.x + 20f, band.y + 1f, band.width - 36f, band.height - 2f),
-            title, 54, PanelDark, true);
-        if (Event.current.type != EventType.Repaint) return;
-        for (int i = 0; i < 3; i++)
-        {
-            float x = band.xMax - 19f - i * 9f;
-            Stroke(new Vector2(x, band.yMax - 18f), new Vector2(x + 4f, band.yMax - 36f),
-                3f, Tint(PanelDark, .42f));
-        }
+        FillRounded(rect, new Color(.035f, .04f, .05f, .94f), 6f);
+        Fill(new Rect(rect.x, rect.y, rect.width, 3f), accent);
+        Fill(new Rect(rect.x, rect.y, 16f, 2f), accent);
+        Fill(new Rect(rect.x, rect.y, 2f, 16f), accent);
+        Fill(new Rect(rect.xMax - 16f, rect.y, 16f, 2f), accent);
+        Fill(new Rect(rect.xMax - 2f, rect.y, 2f, 16f), accent);
+        Type(new Rect(rect.x + 22f, rect.y + 14f, rect.width - 44f, 40f),
+            title, 28, Ivory, true, TextAnchor.MiddleLeft, true, -.08f, 1.1f);
+        Fill(new Rect(rect.x + 22f, rect.y + 60f, rect.width - 44f, 1f), new Color(1f, 1f, 1f, .14f));
     }
 
     void Control(float x, float y, string key, string label)
     {
-        KeyChip(new Rect(x, y, 91f, 30f), key, Lime);
-        Type(new Rect(x + 108f, y, 185f, 30f), label, 18, Ivory, true);
-        Fill(new Rect(x, y + 35f, 284f, 1f), Slate);
+        float pillW = Mathf.Clamp(26f + key.Length * 8.2f, 42f, 112f);
+        DrawKeyPill(new Vector2(x + pillW * .5f, y + 15f), pillW, key);
+        Type(new Rect(x + 124f, y, 180f, 30f), label, 16, Ivory, true);
+        Fill(new Rect(x, y + 36f, 286f, 1f), new Color(1f, 1f, 1f, .08f));
     }
 
     void ResultValue(float x, float y, string label, string value)
     {
-        Type(new Rect(x, y, 120f, 18f), label, 13, Steel, true);
-        Type(new Rect(x, y + 16f, 124f, 42f), value, 32, Ivory, true);
+        Type(new Rect(x, y, 130f, 16f), label, 12, Steel, true);
+        Type(new Rect(x, y + 14f, 130f, 40f), value, 30, Ivory, true, TextAnchor.MiddleLeft, true, -.1f, 1.2f);
     }
 
     void Setting(Rect rect, string label, ref float value, float min, float max)
@@ -842,8 +842,10 @@ public sealed partial class ThirdPersonGame
         var track = new Rect(rect.x + 2f, rect.y + 30f, rect.width - 4f, 8f);
         if (Event.current.type == EventType.Repaint)
         {
-            SlantedMeter(track, fraction, 0f, Mint);
-            FillRounded(new Rect(track.x + fraction * track.width - 6f, track.y - 3f, 12f, 14f), Ivory, 3f);
+            FillRounded(track, new Color(0f, 0f, 0f, .72f), 3f);
+            if (fraction > .01f)
+                FillRounded(new Rect(track.x, track.y, Mathf.Max(8f, track.width * fraction), track.height), MenuYellow, 3f);
+            FillRounded(new Rect(track.x + fraction * track.width - 5f, track.y - 3f, 10f, 14f), Ivory, 3f);
         }
         // Keep native drag capture while drawing the track and knob in the menu palette.
         var hit = new Rect(track.x - 5f, track.y - 6f, track.width + 10f, 20f);
@@ -854,18 +856,12 @@ public sealed partial class ThirdPersonGame
     {
         bool hover = rect.Contains(Event.current.mousePosition);
         bool active = primary || hover;
-        Plate(rect, active ? Lime : Slate, -.2f);
-        Color ink = active ? PanelDark : Ivory;
-        Type(new Rect(rect.x + 17f, rect.y, rect.width - 80f, rect.height),
-            text, primary ? 26 : 20, ink, true);
+        FillRounded(rect, new Color(.07f, .08f, .1f, .96f), 5f);
+        Fill(new Rect(rect.x, rect.y, 3f, rect.height), active ? MenuYellow : new Color(1f, 1f, 1f, .2f));
+        Type(new Rect(rect.x + 16f, rect.y, rect.width - 86f, rect.height),
+            text, primary ? 20 : 16, active ? MenuYellow : Ivory, true);
         if (key != null)
-            KeyChip(new Rect(rect.xMax - 68f, rect.center.y - 10f, 51f, 20f), key, Ivory);
-        else if (Event.current.type == EventType.Repaint)
-        {
-            float x = rect.xMax - 22f, y = rect.center.y;
-            Stroke(new Vector2(x - 6f, y - 6f), new Vector2(x, y), 2.1f, ink);
-            Stroke(new Vector2(x, y), new Vector2(x - 6f, y + 6f), 2.1f, ink);
-        }
+            DrawKeyPill(new Vector2(rect.xMax - 36f, rect.center.y), 52f, key);
         return GUI.Button(rect, GUIContent.none, GUIStyle.none);
     }
 
