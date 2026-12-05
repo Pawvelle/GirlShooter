@@ -50,7 +50,11 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     }
 
     const int EnvironmentMask = 1 << 0;
-    const int BallisticsMask = EnvironmentMask | (1 << 2);
+    const int FacadeGuardLayer = 8;
+    const int CoverSurfaceLayer = 9;
+    internal const int MovementObstacleMask = EnvironmentMask | (1 << FacadeGuardLayer);
+    const int CoverMask = EnvironmentMask | (1 << CoverSurfaceLayer);
+    const int BallisticsMask = CoverMask | (1 << 2);
     const float BulletSpeed = 225f;
     const float ZeroRange = 35f;
     const float BulletGravity = 19f;
@@ -90,7 +94,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     float yaw, pitch, fall, recoilPitch, recoilYaw, spread, hitFlash, damageFlash;
     float savedTimeScale = 1f;
     bool aim, crouched, sprint, firingInput, automatic = true, wasGrounded = true;
-    float aimBlend, sprintBlend, slideBlend, cameraBank, bufferedShotUntil, reticleBloom;
+    double bufferedShotUntil = -1d;
+    float aimBlend, sprintBlend, slideBlend, cameraBank, reticleBloom;
     float pitchRecovery, yawRecovery;
     float dashCharges = MaxDashCharges;
     float dashLeft;
@@ -270,8 +275,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         LookCamera(false);
         UpdatePlayerFeedback(dt);
         reticleBloom = Mathf.Lerp(reticleBloom, Cone, 1f - Mathf.Exp(-18f * dt));
-        FirePlayer();
-        UpdateCombatPresentation(Mathf.Min(Time.unscaledDeltaTime, .05f));
         bool freeMove = !aim && !firingInput && !player.Reloading && !crouched && slideLeft <= 0f && dashLeft <= 0f && combatFaceTimer <= 0f;
         float turnRate = Mathf.Clamp(bodyYawVel / 320f, -1f, 1f);
         float turnBrake = Mathf.Clamp01(turnBrakeTimer / 0.14f);
@@ -279,6 +282,9 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         Quaternion carryRotation = freeMove ? Quaternion.Euler(0f, bodyYaw, 0f) : AimRotation();
         player.Pose(locomotionVelocity, carryRotation, crouched, sprint, dt, aim, controller.isGrounded, fall, firingInput, slideLeft > 0f, freeMove, turnRate, turnBrake, startBurst);
         UpdateBots(dt);
+        if (firingInput || projectiles.Count > 0) Physics.SyncTransforms();
+        FirePlayer();
+        UpdateCombatPresentation(Mathf.Min(Time.unscaledDeltaTime, .05f));
         TickProjectiles(dt);
         if (bots.Count == 0) SetPhase(Phase.Win);
     }
@@ -332,7 +338,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         firedRounds = landedRounds = 0;
         ResetCombatPresentation();
         shownHealth = 1f;
-        bufferedShotUntil = -1f;
+        bufferedShotUntil = -1d;
         roundRevealedAt = Time.unscaledTime;
         openingExitAt = -1f;
         cameraMotion = stride = 0f;
@@ -416,14 +422,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         sprintHeld = Input.GetKey(KeyCode.LeftShift);
         aim = Input.GetMouseButton(1);
-        if (Input.GetKeyDown(KeyCode.V))
-        {
-            automatic = !automatic;
-            bufferedShotUntil = -1f;
-        }
-        if (!automatic && Input.GetMouseButtonDown(0))
-            bufferedShotUntil = Time.time + TapWindow;
-        firingInput = automatic ? Input.GetMouseButton(0) : Time.time <= bufferedShotUntil;
+        ReadFireInput(Input.GetMouseButton(0), Input.GetMouseButtonDown(0), Input.GetKeyDown(KeyCode.V));
 
         slideCooldown = Mathf.Max(0f, slideCooldown - dt);
         if (Input.GetKeyDown(KeyCode.C))
@@ -484,11 +483,24 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         damageFlash -= dt;
     }
 
+    void ReadFireInput(bool triggerHeld, bool triggerPressed, bool modePressed)
+    {
+        if (modePressed)
+        {
+            automatic = !automatic;
+            bufferedShotUntil = -1d;
+        }
+        // AUTO follows the held trigger, while SEMI consumes a single press.
+        if (!automatic && triggerPressed)
+            bufferedShotUntil = Time.unscaledTimeAsDouble + TapWindow;
+        firingInput = automatic ? triggerHeld || triggerPressed : Time.unscaledTimeAsDouble <= bufferedShotUntil;
+    }
+
     bool CeilingClear()
     {
         var feet = player.transform.position;
         return !Physics.CheckCapsule(feet + Vector3.up * 0.92f, feet + Vector3.up * 1.42f, 0.24f,
-            EnvironmentMask, QueryTriggerInteraction.Ignore);
+            MovementObstacleMask, QueryTriggerInteraction.Ignore);
     }
 
     Quaternion AimRotation() => Quaternion.Euler(pitch - recoilPitch, yaw + recoilYaw, 0f);
@@ -704,7 +716,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             Mathf.Lerp(.24f, .075f, sight) + deathPull * 0.35f,
             Mathf.Lerp(-2.62f - .18f * sprintBlend - .22f * dashRatio - .14f * slideBlend - deathPull, -1.24f, sight) + camKickZ);
         if (Physics.SphereCast(pivot, .15f, offset.normalized, out var wall, offset.magnitude,
-                EnvironmentMask, QueryTriggerInteraction.Ignore))
+                MovementObstacleMask, QueryTriggerInteraction.Ignore))
             offset = offset.normalized * Mathf.Max(.11f, wall.distance - .10f);
         Vector3 position = pivot + offset + view.transform.up * cameraMotion;
         float fov = Mathf.Lerp(57f + 7f * sprintBlend + 6f * dashRatio + 5.5f * slideBlend, 32f, sight) + camKickFov;
@@ -712,7 +724,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         Vector3 smoothed = Vector3.Lerp(view.transform.position, position, blend);
         Vector3 pivotToCamera = smoothed - eye;
         if (Physics.SphereCast(eye, .10f, pivotToCamera.normalized, out var obstruction,
-                pivotToCamera.magnitude, EnvironmentMask, QueryTriggerInteraction.Ignore))
+                pivotToCamera.magnitude, MovementObstacleMask, QueryTriggerInteraction.Ignore))
             smoothed = eye + pivotToCamera.normalized * Mathf.Max(.08f, obstruction.distance - .06f);
         view.transform.SetPositionAndRotation(smoothed, rotation);
         view.fieldOfView = Mathf.Lerp(view.fieldOfView, fov, blend);
@@ -743,15 +755,16 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     void FirePlayer()
     {
+        Vector3 origin = player.Muzzle;
+        muzzleBlocked = MuzzleObstructed(player, origin);
         if (Input.GetKeyDown(KeyCode.R) || (firingInput && player.Ammo == 0))
         {
-            if (player.StartReload()) bufferedShotUntil = -1f;
+            if (player.StartReload()) bufferedShotUntil = -1d;
             return;
         }
-        // Seamless run-and-gun: no longer blocked by sprint! Only muzzleBlocked or reloading prevents firing.
-        if (!firingInput || muzzleBlocked || !player.TryFire()) return;
+        if (!firingInput || muzzleBlocked || !player.TryFire(automatic)) return;
 
-        bufferedShotUntil = -1f;
+        bufferedShotUntil = -1d;
         firedRounds++;
         cameraMotion = aim ? 0.006f : 0.011f;
         camKickPitchVel -= aim ? 4.8f : 7.5f;
@@ -765,7 +778,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         Vector3 target = ray.GetPoint(ZeroRange);
         if (FirstHit(ray.origin, ray.direction, 170f, player, out var hit))
             target = hit.point;
-        Launch(player, target, Cone, true);
+        Launch(player, origin, target, Cone);
 
         float stability = (aim ? 0.48f : 1f) * (crouched ? 0.68f : 1f);
         spread = Mathf.Min(aim ? 0.95f : 2.8f, spread + (aim ? 0.18f : 0.38f) * stability);
@@ -775,19 +788,31 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         yawRecovery *= .55f;
     }
 
-    void Launch(HarborFighter shooter, Vector3 target, float cone, bool friendly)
+    static bool MuzzleObstructed(HarborFighter shooter, Vector3 muzzle)
     {
-        Vector3 origin = shooter.Muzzle;
-        Vector3 barrel = shooter.Chest;
-        Vector3 barrelToMuzzle = origin - barrel;
-        if (Physics.Raycast(barrel, barrelToMuzzle.normalized, barrelToMuzzle.magnitude,
-                EnvironmentMask, QueryTriggerInteraction.Ignore))
-            return;
+        return Physics.Linecast(shooter.Chest, muzzle, CoverMask, QueryTriggerInteraction.Ignore) ||
+            Physics.CheckSphere(muzzle, .005f, CoverMask, QueryTriggerInteraction.Ignore);
+    }
 
+    void Launch(HarborFighter shooter, Vector3 origin, Vector3 target, float cone)
+    {
+        bool friendly = shooter == player;
         Vector3 direction = target - origin;
-        if (!friendly && Vector3.Dot(direction, shooter.RifleRotation * Vector3.forward) < 0.08f)
-            direction = shooter.RifleRotation * Vector3.forward * ZeroRange;
-        direction = (direction.normalized + Vector3.up * (BulletGravity * ZeroRange / (2f * BulletSpeed * BulletSpeed))).normalized;
+        if (friendly)
+        {
+            // Make the center of the spread meet the point under the reticle at its actual distance.
+            float speedTerm = BulletSpeed * BulletSpeed - BulletGravity * direction.y;
+            float distanceSquared = direction.sqrMagnitude;
+            float flightTimeSquared = 2f * distanceSquared /
+                (speedTerm + Mathf.Sqrt(speedTerm * speedTerm - BulletGravity * BulletGravity * distanceSquared));
+            direction.y += BulletGravity * 0.5f * flightTimeSquared;
+        }
+        else
+        {
+            Vector3 forward = shooter.RifleRotation * Vector3.forward;
+            if (Vector3.Dot(direction, forward) < 0.08f) direction = forward;
+            direction = direction.normalized + Vector3.up * (BulletGravity * ZeroRange / (2f * BulletSpeed * BulletSpeed));
+        }
         Vector2 jitter = Random.insideUnitCircle * cone;
         var basis = Quaternion.LookRotation(direction);
         direction = basis * Quaternion.Euler(jitter.y, jitter.x, 0f) * Vector3.forward;
@@ -817,13 +842,21 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         first = default;
         float closest = distance + 0.01f;
         int count = Physics.RaycastNonAlloc(from, direction, hits, distance, BallisticsMask, QueryTriggerInteraction.Ignore);
+        var candidates = hits;
+        if (count == hits.Length)
+        {
+            // A full non-allocating query can omit nearer hits.
+            candidates = Physics.RaycastAll(from, direction, distance, BallisticsMask, QueryTriggerInteraction.Ignore);
+            count = candidates.Length;
+        }
         for (int i = 0; i < count; i++)
         {
-            if (hits[i].distance >= closest) continue;
-            var fighter = hits[i].collider.GetComponentInParent<HarborFighter>();
+            var hit = candidates[i];
+            if (hit.distance >= closest) continue;
+            var fighter = hit.collider.GetComponentInParent<HarborFighter>();
             if (fighter != null && (fighter == owner || fighter.Health == 0)) continue;
-            first = hits[i];
-            closest = first.distance;
+            first = hit;
+            closest = hit.distance;
         }
         return first.collider != null;
     }
@@ -940,7 +973,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
         if (player.Health > 0 && dashLeft <= 0f && playerDist <= radius)
         {
-            bool blocked = Physics.Linecast(center, player.Chest, EnvironmentMask, QueryTriggerInteraction.Ignore);
+            bool blocked = Physics.Linecast(center, player.Chest, CoverMask, QueryTriggerInteraction.Ignore);
             float coverMult = blocked ? 0.55f : 1.0f;
             int playerDmg = Mathf.Max(8, Mathf.RoundToInt(Mathf.Lerp(maxDamage, 20f, playerDist / radius) * coverMult));
             player.Damage(playerDmg);
@@ -1067,8 +1100,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
             if (fighter.Ammo == 0) fighter.StartReload();
             if (!visible || now - bot.SeenAt < .66f || now < bot.FireAt || !fighter.TryFire()) continue;
-            Launch(fighter, player.Chest + velocity * (distance / BulletSpeed * .18f),
-                agent.velocity.sqrMagnitude > 2f ? 4.6f : 3.35f, false);
+            Vector3 origin = fighter.Muzzle;
+            if (!MuzzleObstructed(fighter, origin))
+                Launch(fighter, origin, player.Chest + velocity * (distance / BulletSpeed * .18f),
+                    agent.velocity.sqrMagnitude > 2f ? 4.6f : 3.35f);
             if (++bot.Burst >= 3)
             {
                 bot.Burst = 0;
@@ -1091,7 +1126,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             Vector3 point = coverPoints[i].position;
             float distance = Vector3.Distance(from, point);
             if (distance > 13f || distance < 1.8f || Vector3.Distance(bot.Anchor, point) > 12f) continue;
-            bool screened = Physics.Linecast(player.Eye, point + Vector3.up * 0.9f, EnvironmentMask,
+            bool screened = Physics.Linecast(player.Eye, point + Vector3.up * 0.9f, CoverMask,
                 QueryTriggerInteraction.Ignore);
             float score = distance + (screened ? 0f : 5f);
             if (score >= bestScore || !agent.CalculatePath(point, path) || path.status != NavMeshPathStatus.PathComplete)
@@ -1111,7 +1146,9 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         if (district == null) return;
         if (facadeGuardRoot != null) Destroy(facadeGuardRoot);
         facadeGuardRoot = new GameObject("Harbor Facade Guards");
-        facadeGuardRoot.layer = 0;
+        var guards = facadeGuardRoot.transform;
+        var surfaces = new GameObject("Harbor Cover Surfaces").transform;
+        surfaces.SetParent(guards, false);
 
         var buildings = district.transform.Find("Buildings");
         if (buildings != null)
@@ -1120,7 +1157,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             {
                 Transform child = buildings.GetChild(i);
                 if (child.name.StartsWith("Daylight enamel") || child.name.Contains("lithograph")) continue;
-                AddGroundFloorGuard(facadeGuardRoot.transform, "Guard · " + child.name, child, -0.05f, 1.90f, 0.02f, 3.0f);
+                AddGroundFloorGuard(guards, surfaces, "Guard · " + child.name, child, -0.05f, 1.90f, 0.02f, 3.0f);
             }
         }
 
@@ -1129,7 +1166,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         {
             var gatehouse = furniture.Find("Dockside equipment/North gantry and extraction/North gate inspection point");
             if (gatehouse != null)
-                AddGroundFloorGuard(facadeGuardRoot.transform, "Guard · North gatehouse", gatehouse, -0.05f, 1.90f, 0.02f, 3.0f);
+                AddGroundFloorGuard(guards, surfaces, "Guard · North gatehouse", gatehouse, -0.05f, 1.90f, 0.02f, 3.0f);
 
             var allProps = furniture.GetComponentsInChildren<Transform>(true);
             for (int i = 0; i < allProps.Length; i++)
@@ -1138,14 +1175,19 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
                 if (t.name == "Bench seat")
                 {
                     var guard = new GameObject("Guard · Bench");
-                    guard.layer = 0;
-                    guard.transform.SetParent(facadeGuardRoot.transform, false);
+                    guard.layer = FacadeGuardLayer;
+                    guard.transform.SetParent(guards, false);
                     guard.transform.position = new Vector3(t.position.x + Mathf.Sign(t.position.x) * 0.08f, 0.45f, t.position.z);
                     guard.AddComponent<BoxCollider>().size = new Vector3(0.62f, 0.90f, 1.38f);
+                    AddCoverSurface(surfaces, t.GetComponent<MeshFilter>());
+                }
+                else if (t.name == "Bench back" || t.name == "Bench foot")
+                {
+                    AddCoverSurface(surfaces, t.GetComponent<MeshFilter>());
                 }
                 else if (t.name == "Port Daytime Lamp")
                 {
-                    AddGroundFloorGuard(facadeGuardRoot.transform, "Guard · Lamp", t, 0.05f, 1.90f, 0.01f, 3.5f);
+                    AddGroundFloorGuard(guards, surfaces, "Guard · Lamp", t, 0.05f, 1.90f, 0.01f, 3.5f);
                 }
             }
         }
@@ -1157,12 +1199,12 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             {
                 Transform t = gallery.GetChild(i);
                 if (t.name == "Dry pump ballast assembly")
-                    AddGroundFloorGuard(facadeGuardRoot.transform, "Guard · Pump ballast", t, 0.0f, 1.50f, 0.02f, 0.85f);
+                    AddGroundFloorGuard(guards, surfaces, "Guard · Pump ballast", t, 0.0f, 1.50f, 0.02f, 0.85f);
             }
         }
     }
 
-    static void AddGroundFloorGuard(Transform parent, string guardName, Transform target,
+    static void AddGroundFloorGuard(Transform parent, Transform surfaces, string guardName, Transform target,
         float yMin, float yMax, float padXZ, float minHeight)
     {
         var renderers = target.GetComponentsInChildren<MeshRenderer>(true);
@@ -1178,7 +1220,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             var mf = ren.GetComponent<MeshFilter>();
             if (mf == null || mf.sharedMesh == null) continue;
             var mesh = mf.sharedMesh;
-            maxY = Mathf.Max(maxY, ren.bounds.max.y);
+            Bounds bounds = ren.bounds;
+            maxY = Mathf.Max(maxY, bounds.max.y);
+            if (bounds.min.y > yMax || bounds.max.y < yMin) continue;
+            AddCoverSurface(surfaces, mf);
 
             if (mesh.isReadable)
             {
@@ -1197,15 +1242,11 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             }
             else
             {
-                Bounds b = ren.bounds;
-                if (b.min.y < yMax && b.max.y > yMin)
-                {
-                    minX = Mathf.Min(minX, b.min.x);
-                    maxX = Mathf.Max(maxX, b.max.x);
-                    minZ = Mathf.Min(minZ, b.min.z);
-                    maxZ = Mathf.Max(maxZ, b.max.z);
-                    found = true;
-                }
+                minX = Mathf.Min(minX, bounds.min.x);
+                maxX = Mathf.Max(maxX, bounds.max.x);
+                minZ = Mathf.Min(minZ, bounds.min.z);
+                maxZ = Mathf.Max(maxZ, bounds.max.z);
+                found = true;
             }
         }
 
@@ -1216,9 +1257,25 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
         float height = Mathf.Max(minHeight, maxY);
         var go = new GameObject(guardName);
-        go.layer = 0;
+        go.layer = FacadeGuardLayer;
         go.transform.SetParent(parent, false);
         go.transform.position = new Vector3((minX + maxX) * 0.5f, height * 0.5f, (minZ + maxZ) * 0.5f);
         go.AddComponent<BoxCollider>().size = new Vector3(sizeX, height, sizeZ);
+    }
+
+    static void AddCoverSurface(Transform parent, MeshFilter filter)
+    {
+        if (filter == null || filter.sharedMesh == null || filter.TryGetComponent<Collider>(out _)) return;
+        var source = filter.transform;
+        var cover = new GameObject(source.name);
+        cover.layer = CoverSurfaceLayer;
+        cover.transform.SetParent(parent, false);
+        cover.transform.SetPositionAndRotation(source.position, source.rotation);
+        cover.transform.localScale = source.lossyScale;
+        var shape = cover.AddComponent<MeshCollider>();
+        // These meshes answer cover queries. The facade guards handle movement contacts.
+        shape.excludeLayers = ~0;
+        shape.layerOverridePriority = 1;
+        shape.sharedMesh = filter.sharedMesh;
     }
 }

@@ -64,8 +64,8 @@ public sealed class HarborFighter : MonoBehaviour
     public bool Reloading => reloadLeft > 0f;
     public bool IsDead { get; private set; }
     public float ReloadProgress => 1f - reloadLeft / ReloadDuration;
-    public float NextShot { get; private set; }
 
+    double nextShot;
     float reloadLeft;
     float kick;
     float kickPos, kickVel, kickPitchPos, kickPitchVel, kickRollPos, kickRollVel;
@@ -299,7 +299,7 @@ public sealed class HarborFighter : MonoBehaviour
         Reserve = reserve;
         reloadLeft = 0f;
         reloadGrip = 0f;
-        NextShot = 0f;
+        nextShot = 0d;
         kick = kickPos = kickVel = kickPitchPos = kickPitchVel = kickRollPos = kickRollVel = 0f;
         headPitch = runStance = freeRunStance = freeMoveBlend = smoothTurnRate = smoothTurnBrake = smoothStartBurst = slideStance = crouchStance = crouchMove = strideSide = strideForward = combatSprint = hitFlash = 0f;
         accelPitch = accelBank = airPitch = 0f;
@@ -375,11 +375,15 @@ public sealed class HarborFighter : MonoBehaviour
         return true;
     }
 
-    public bool TryFire()
+    public bool TryFire(bool automatic = false)
     {
-        if (Time.time < NextShot || Reloading || Ammo == 0) return false;
+        // Player input keeps its cadence through hit-stop. Opponents still follow simulation time.
+        double now = Agent == null ? Time.unscaledTimeAsDouble : Time.timeAsDouble;
+        if (now < nextShot || Reloading || Ammo == 0) return false;
+        // Carry small frame delays forward without banking shots during longer gaps.
+        double shotTime = automatic && now - nextShot < FireInterval * 0.5f ? nextShot : now;
         Ammo--;
-        NextShot = Time.time + FireInterval;
+        nextShot = shotTime + FireInterval;
         kick = 1f;
         if (hound == null)
         {
@@ -663,7 +667,7 @@ public sealed class HarborFighter : MonoBehaviour
             Vector3 probeOrigin = weaponShoulder.position + Vector3.up * 0.02f;
             Vector3 probeDir = weaponAim * Vector3.forward;
             float targetTuck = Physics.SphereCast(probeOrigin, 0.055f, probeDir, out var wallHit, 0.86f,
-                1 << 0, QueryTriggerInteraction.Ignore)
+                ThirdPersonGame.MovementObstacleMask, QueryTriggerInteraction.Ignore)
                 ? Mathf.Clamp01((0.86f - wallHit.distance) / 0.50f)
                 : 0f;
             wallTuck = Mathf.Lerp(wallTuck, targetTuck, 1f - Mathf.Exp(-20f * dt));

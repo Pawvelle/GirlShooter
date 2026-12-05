@@ -667,7 +667,7 @@ public sealed partial class ThirdPersonGame
             Vector3 wp = bot.Fighter.Eye + Vector3.up * 0.42f;
             Vector3 sp = view.WorldToScreenPoint(wp);
             if (sp.z <= 0.1f || sp.x < 0f || sp.x > Screen.width || sp.y < 0f || sp.y > Screen.height) continue;
-            if (Physics.Linecast(view.transform.position, wp, EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+            if (Physics.Linecast(view.transform.position, wp, CoverMask, QueryTriggerInteraction.Ignore)) continue;
             float sx = sp.x * invScale;
             float sy = (Screen.height - sp.y) * invScale;
             var pivot = new Vector2(sx, sy);

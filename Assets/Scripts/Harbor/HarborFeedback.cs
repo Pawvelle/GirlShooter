@@ -76,10 +76,6 @@ public sealed partial class ThirdPersonGame
         }
         else stride = 0f;
         lastFootfall = player.Footfalls;
-
-        Vector3 delta = player.Muzzle - player.Chest;
-        muzzleBlocked = Physics.Raycast(player.Chest, delta.normalized, delta.magnitude + .05f,
-            EnvironmentMask, QueryTriggerInteraction.Ignore);
     }
 
     void ReportDamage(Vector3 from)
