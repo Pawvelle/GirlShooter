@@ -696,6 +696,12 @@ def build_zzz_hair_and_headset(armature, face_obj, skin_obj, mat_hair, mat_trim,
                                  rot=(0, math.radians(90), 0), verts=24, bevel=0.004))
         acc_parts.append(add_cyl(f"EarCupLED_{side}", (cx + side * 0.018, -0.008, 1.484), 0.017, 0.005, mat_cyan,
                                  rot=(0, math.radians(90), 0), verts=20, bevel=0.001))
+        pivot = (cx + side * .016, -.006, 1.515)
+        acc_parts.append(add_box(f"HeadsetYoke_{side}", (cx + side * .011, -.006, 1.521),
+                                 (.010, .022, .033), mat_leather,
+                                 rot=(math.radians(-12), 0, 0), bevel=.0022))
+        acc_parts.append(add_cyl(f"HeadsetPivot_{side}", pivot, .008, .008, mat_trim,
+                                 rot=(0, math.radians(90), 0), verts=16, bevel=.001))
     # Slim comms mic boom on left earcup pointing toward cheek
     acc_parts.append(add_box("MicBoomArm", (-0.120, 0.044, 1.454), (0.006, 0.088, 0.007), mat_trim,
                              rot=(math.radians(16), 0, math.radians(-14)), bevel=0.002))
@@ -907,7 +913,44 @@ def build_vesper_outfit():
     auto_uv(jacket_torso)
     coat_parts.append(jacket_torso)
 
-    # Belle / Anby style pearl-ivory draped streetwear hoodie cowl collar + vermilion inner lapel fold (wide V-open throat!)
+    # Fit the hardware to the finished jacket rather than the body underneath it.
+    jacket_surface = BVHTree.FromPolygons(
+        [v.co for v in jacket_torso.data.vertices],
+        [tuple(face.vertices) for face in jacket_torso.data.polygons],
+    )
+    for side in (-1, 1):
+        upper = []
+        for x, z in ((.074, 1.159), (.091, 1.156), (.107, 1.148), (.122, 1.136)):
+            point, normal, _, _ = jacket_surface.ray_cast(Vector((side * x, .31, z)), Vector((0, -1, 0)))
+            if point is not None:
+                upper.append(point + normal * .0022)
+        if len(upper) == 4:
+            lower = [p - Vector((0.0, .002, .015)) for p in upper]
+            welt = loft_rings(f"PocketWelt_{side}", [[a, b] for a, b in zip(upper, lower)],
+                              mat_leather, closed_loop=False)
+            solid = welt.modifiers.new("Folded pocket edge", "SOLIDIFY")
+            solid.thickness = .0022
+            apply_all_modifiers(welt)
+            auto_uv(welt)
+            coat_parts.append(welt)
+            coat_parts.append(add_box(f"PocketSnap_{side}", upper[1] - Vector((0, 0, .007)),
+                                      (.008, .004, .008), mat_trim, bevel=.0016))
+
+        # A supporting zipper tape follows the open front edge.
+        edge = [ring[0 if side < 0 else -1] for ring in jacket_rings]
+        path = [(p.x, p.y + .0035, p.z) for p in edge]
+        coat_parts.append(loft_hair_strand(f"FrontZipTape_{side}", path, .008, .006, .003,
+                                            mat_leather, steps=4))
+        for lower, higher in zip(edge[:-1], edge[1:]):
+            length = (higher - lower).length
+            count = max(1, int(length / .010))
+            lean = math.atan2(higher.x - lower.x, higher.z - lower.z)
+            for i in range(count):
+                point = lower.lerp(higher, (i + .5) / count) + Vector((0, .0062, 0))
+                coat_parts.append(add_box(f"ZipTooth_{side}", point, (.0055, .0036, .0032),
+                                          mat_trim, rot=(0, lean, 0), bevel=.0006, segments=1))
+
+    # Structured canvas collar with a contrasting inner fold.
     collar_rings = []
     for cz, rad, ox, oy in [
         (1.328, 0.076, 0.0, -0.010),
@@ -960,13 +1003,28 @@ def build_vesper_outfit():
             f.material_index = 2
     coat_parts.append(sleeves)
 
-    back_trim = add_box("BackGraphicBuckle", (0.0, -0.108, 1.188), (0.056, 0.007, 0.018), mat_trim, bevel=0.002)
+    # A raised shoulder yoke and contrast binding keep the jacket readable from behind.
+    yoke = extract_shell_from_skin(
+        skin, "HarborShoulderYoke",
+        lambda c: c.y < 0.015 and 1.275 <= c.z <= 1.382 and abs(c.x) < 0.171,
+        0.0255, mat_canvas, solidify=0.0030, subdiv=1, smooth_iters=4
+    )
     arm_band = extract_shell_from_skin(
-        skin, "CrimsonArmband",
-        lambda c: (1.225 <= c.z <= 1.355) and (0.215 <= abs(c.x) <= 0.285),
+        skin, "SignalArmband",
+        lambda c: (1.225 <= c.z <= 1.355) and (0.215 <= c.x <= 0.285),
         0.0215, mat_crimson, solidify=0.0028, subdiv=1, smooth_iters=3
     )
-    coat_parts.extend([back_trim, arm_band])
+    coat_parts.extend([yoke, arm_band])
+    for side in (-1, 1):
+        piping_path = []
+        for x, z in ((0.021, 1.277), (0.055, 1.285), (0.101, 1.302), (0.147, 1.323)):
+            point, normal, _, _ = surface.ray_cast(Vector((side * x, -0.55, z)), Vector((0, 1, 0)))
+            if point is not None:
+                piping_path.append(tuple(point + normal * 0.030))
+        if len(piping_path) == 4:
+            coat_parts.append(loft_hair_strand(
+                f"YokeBinding_{side}", piping_path, 0.0058, 0.0048, 0.0034, mat_crimson, steps=3
+            ))
 
     for side in (-1, 1):
         # Sleeve ribbed wrist cuff + chrome D-ring buckle

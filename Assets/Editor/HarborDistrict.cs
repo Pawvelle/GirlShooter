@@ -175,6 +175,7 @@ public static partial class HarborStage
             SouthWallPrint();
             StreetFurniture();
             MarketPassage();
+            EastBreakwater();
             FreightShed();
             RangeProps();
             CustomsCrossing();
@@ -681,8 +682,55 @@ public static partial class HarborStage
                     new Vector3(0.14f, 3.16f, 0.14f));
             }
             PierModel(group, "Tide Market Shelter", Vector3.zero, Quaternion.identity);
+
+            // Surface-mounted details follow the platform edge and leave both access ramps clear.
+            var surface = NewGroup("Market approach · drainage and inspection covers", roads, Vector3.zero);
+            const float channelZ = -9.52f;
+            FlatDressing(surface, "Drainage channel bed", new Vector3(25.34f, .003f, channelZ),
+                new Vector3(9.1f, .004f, .23f), dark);
+            for (int i = 0; i < 6; i++)
+                FlatDressing(surface, "Flanged trench cover", new Vector3(21.58f + i * 1.5f, .006f, channelZ),
+                    new Vector3(1.43f, .008f, .18f), metal);
+            foreach (float x in new[] { 22.4f, 27.9f })
+                PierModel(surface, "Foundry Drain", new Vector3(x, .011f, channelZ - .63f),
+                    Quaternion.Euler(0f, 90f, 0f));
+            for (int i = 0; i < 4; i++)
+                FlatDressing(surface, "Painted loading edge", new Vector3(24.6f + i * .85f, .008f, -11.78f),
+                    new Vector3(.59f, .007f, .085f), pierSurfaces["Gold"]);
+
             Cover.Add(new Vector3(17.5f, 0.48f, -12.6f));
             Patrols.Add(new Vector3(18.5f, 0.48f, -11.45f));
+        }
+
+        void EastBreakwater()
+        {
+            // Build the terminus beyond the existing side boundary, outside the combat navmesh.
+            var overlook = NewGroup("East breakwater · market terminus", Root, new Vector3(30.85f, 0f, -12.4f));
+            Box(overlook, "Tidal retaining wall", new Vector3(3.6f, -.52f, 0f),
+                new Vector3(7.4f, 1.16f, 17.5f), wall);
+            Box(overlook, "Stone boardwalk", new Vector3(3.6f, .10f, 0f),
+                new Vector3(7.4f, .15f, 17.7f), sidewalk);
+            Borough(overlook, "Tide Market Block", new Vector3(3.9f, .18f, -4.55f),
+                Quaternion.Euler(0f, 90f, 0f), 6.4f, 3.15f, 4.35f);
+            Borough(overlook, "Customs Services Block", new Vector3(4.65f, .18f, 4.6f),
+                Quaternion.Euler(0f, 90f, 0f), 5.4f, 2.35f, 5.9f);
+            DaySign(overlook, "Market", new Vector3(3.18f, 1.93f, -4.8f),
+                new Vector2(2.4f, .55f), Quaternion.Euler(0f, 90f, 0f));
+
+            var rail = NewGroup("Waterside rail and tide beacons", overlook, new Vector3(7.1f, .18f, 0f));
+            Box(rail, "Top rail", new Vector3(0f, 1.13f, 0f), new Vector3(.09f, .075f, 17.2f), metal);
+            Box(rail, "Mid rail", new Vector3(0f, .60f, 0f), new Vector3(.052f, .052f, 17.2f), dark);
+            for (int i = -4; i <= 4; i++)
+                Box(rail, "Rail post", new Vector3(0f, .56f, i * 2.12f), new Vector3(.08f, 1.12f, .08f), dark);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var planted = NewGroup("Salt-tolerant planter", overlook, new Vector3(1.3f, .17f, side * 6.85f));
+                Box(planted, "Ribbed planter rim", new Vector3(0f, .18f, 0f),
+                    new Vector3(1.04f, .36f, 1.43f), teal);
+                var tree = NewGroup("Windbreak tree", planted, Vector3.up * .30f);
+                FitKit(tree, side < 0 ? "tree1" : "tree3", new Vector3(2.1f, 3.55f, 2.25f),
+                    Quaternion.Euler(0f, side * 35f, 0f));
+            }
         }
 
         void ServiceVan(float x, float z)
@@ -736,6 +784,10 @@ public static partial class HarborStage
             vessel.localScale = new Vector3(1.18f, 1.09f, 1.18f);
             PierModel(quays, "Pier Service Ferry", new Vector3(-22.5f, -1f, -47.1f),
                 Quaternion.Euler(0f, 154f, 0f));
+            PierModel(quays, "Harbor Pilot Launch", new Vector3(15.6f, -1.08f, 58.9f),
+                Quaternion.Euler(0f, 63f, 0f));
+            PierModel(quays, "Harbor Pilot Launch", new Vector3(1.7f, -1.08f, 62.1f),
+                Quaternion.Euler(0f, 128f, 0f));
 
             // Dress North Ferry Quay deck cleanly in open quay space between Ferry Works Hall and Dock Crane (zero colliders!)
             var quayDressing = NewGroup("North ferry quay dressing", quays, Vector3.zero);
@@ -743,6 +795,10 @@ public static partial class HarborStage
             PierModel(quayDressing, "Pier Freight Container", new Vector3(9.4f, 2.83f, 40.2f), Quaternion.Euler(0f, 8f, 0f), false);
             PierModel(quayDressing, "Pier Freight Container", new Vector3(12.2f, 0.25f, 41.0f), Quaternion.Euler(0f, 8f, 0f), false);
             PierModel(quayDressing, "Port Freight Chest", new Vector3(13.8f, 0.25f, 44.6f), Quaternion.Euler(0f, -15f, 0f));
+            PierModel(quayDressing, "Quay Shore Power", new Vector3(18.2f, .03f, 47.8f),
+                Quaternion.Euler(0f, -24f, 0f));
+            PierModel(quayDressing, "Quay Shore Power", new Vector3(21.4f, .03f, 49.8f),
+                Quaternion.Euler(0f, 148f, 0f));
             var hazardQuay = Material("Quay · edge caution yellow", "#D49428", .36f);
             for (int h = -8; h <= 8; h++)
             {
@@ -757,14 +813,14 @@ public static partial class HarborStage
                 island.localScale = new Vector3(9.4f,1f,1.43f);
             }
 
-            // ZZZ New Eridu distant metropolis: newly remodeled multi-tier Blender megastructures + aviation beacons (zero colliders)
+            // Offset the two banks to keep the skyline legible between the cranes.
             var skyBeacon = Glow("Skyline · beacon amber", "#FFB866", 2.2f);
             var skylineRandom = new System.Random(7091);
             for (int i = 0; i < 34; i++)
             {
-                float x = -97f + 6f * i;
-                float h = 9f + (float)skylineRandom.NextDouble() * 31f;
-                float z = (i % 2 == 0 ? 1f : -1f) * (82f + (float)skylineRandom.NextDouble() * 24f);
+                float x = -97f + 6f * i + (float)skylineRandom.NextDouble() * 4.6f;
+                float h = 7f + (float)skylineRandom.NextDouble() * 21f;
+                float z = (i % 2 == 0 ? 1f : -1f) * (88f + (float)skylineRandom.NextDouble() * 13f);
                 var tower = PierModel(backdrop, i % 3 == 0 ? "Quay Skyline Survey" : "Quay Skyline Terrace",
                     new Vector3(x, -1f, z), Quaternion.Euler(0f, i % 3 == 1 ? 90f : 0f, 0f));
                 float scaleY = h / 10f;

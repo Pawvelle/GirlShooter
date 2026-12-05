@@ -275,7 +275,7 @@ def service_ferry():
     stations=[(-6.88,.03,.46),(-6.22,.46,.34),(-5.48,.76,.15),(-3.90,.92,0),
               (-2.1,1.0,0),(2.67,1.,0),(5.09,.84,.08),(5.83,.75,.14)]
     def finish(i,j):
-        return "Chalk" if i in (1,2,3,4,5) else "Blue"
+        return "Chalk" if i in (1,2,3,4,5) else "Jade"
     section("Lofted steel hull and rising forefoot",
             [[(x*s,y,z+h) for x,z in hull] for y,s,h in stations],finish,.059)
     for side in (-1,1):
@@ -291,16 +291,35 @@ def service_ferry():
         for y in (-2.11,-1.1,-.09,.94,1.97):
             polygon("Recessed observation window",chamfered(.78,.42,.069,y,2.04),
                     side*1.227,side*1.322,"VehicleGlass",axis=0,bevel=.027)
-        # Hanging rubber tire gunwale fenders, deck safety railings & orange/white marine life-rings (Ref 1 Port Elpis)
+        # Gunwale fenders, safety rails, and emergency equipment.
         for fy in (-2.9, -1.2, 0.5, 2.2):
             radial("Gunwale rubber tire fender",(side*1.76,fy,.72),0,[(-.11,.24),(.11,.24)],"Rubber",16)
-            panel("Life-ring cabin bracket",side*1.28,1.62,fy+.4,.05,.38,.38,"Red",.14,.01)
-            panel("Life-ring chalk stripe",side*1.30,1.62,fy+.4,.04,.18,.18,"Chalk",.06,.006)
         tube("Aft deck safety rail",[(side*1.58,2.75,1.66),(side*1.58,5.35,1.66)],.028,"Zinc",2)
         for py in (2.8, 3.65, 4.5, 5.3):
             tube("Aft deck stanchion",[(side*1.58,py,1.12),(side*1.58,py,1.68)],.026,"Zinc",2)
+        tube("Wheelhouse sill stripe", [(side * 1.30, y, 1.72) for y in (-2.69, 2.76)],
+             .038, "Jade", 2)
+        ring_center = (side * 1.33, 2.5, 1.47)
+        radial("Life ring with open center", ring_center, 0,
+               [(-.03, .12), (-.04, .166), (-.027, .192), (.027, .192),
+                (.04, .166), (.030, .12)], "Red", 32, hollow=True)
+        for top in (-1, 1):
+            tube("Life ring lashing", [(side * 1.30, 2.5, 1.47 + top * .19),
+                 (side * 1.374, 2.5, 1.47 + top * .17),
+                 (side * 1.35, 2.5, 1.47 + top * .13)], .009, "Chalk", 2)
+        for y in (-4.45, 4.83):
+            radial("Cast deck bollard", (side * 1.12, y, 0), 2,
+                   [(1.10, .15), (1.16, .15), (1.18, .087), (1.38, .087), (1.41, .139)], "Deep", 16)
+        for y in (-3.1, 2.74):
+            tube("Coach roof grab rail", [(side * x, y + dy, z)
+                 for x, dy, z in [(1.03, -.18, 2.54), (1.03, -.16, 2.67),
+                                  (1.03, .16, 2.67), (1.03, .18, 2.54)]], .023, "Zinc", 2)
+        panel("Upper deck nav beacon", side * .81, 3.39, -2.1, .20, .16, .18,
+              "Red" if side < 0 else "Jade", .024, .009)
     for x in (-.68,0,.68):
         panel("Wheelhouse front window",x,2.864,-1.98,.48,.37,.13,"VehicleGlass",.069,.025)
+    slab("Aft access hatch", 1.15, 1.41, 3.28, 4.17, .13, "Zinc", .07)
+    panel("Orange rescue locker", -.71, 1.39, 3.95, .54, .45, .76, "Gold", .09, .021)
     # Bow push-fender, aft winch drum & painted stack bands
     panel("Bow rubber push bumper",0,.74,-6.82,.96,.52,.36,"Rubber",.09,.02)
     radial("Aft mooring winch drum",(0,4.35,0),0,[(-.45,.28),(.45,.28)],"Zinc",16)
@@ -312,6 +331,54 @@ def service_ferry():
     tube("Signal antenna crossbar",[(-.89,-.72,4.16),(.89,-.72,4.16)],.018,"Deep",2)
     panel("Navigation star lamp",.92,4.16,-.72,.08,.09,.08,"Amber",.02,.004)
     radial("Service stack",(.68,1.8,0),2,[(2.53,.23),(3.18,.23),(3.24,.28)],"Red",24)
+
+
+def harbor_pilot_launch():
+    """Shallow-draft pilot launch with a wraparound fender and a separate aft work deck."""
+    stations = [(-3.04, .04, .32), (-2.50, .48, .18), (-1.36, .94, .02),
+                (.30, 1.0, 0), (2.10, .96, .01), (2.67, .80, .06)]
+    profile = [(-1.02, .48), (-.91, -.02), (-.63, -.23), (.63, -.23),
+               (.91, -.02), (1.02, .48), (.59, .50), (-.59, .50)]
+    section("Painted launch hull", [[(x * s, y, z + h) for x, z in profile] for y, s, h in stations],
+            lambda i, j: "Jade" if i < 5 else "Chalk", .039)
+    for side in (-1, 1):
+        tube("Rubber rub rail", [(side * s * 1.01, y, h + .43) for y, s, h in stations], .052, "Deep", 2)
+        rail_points = [(side * s * .86, y, h + .77) for y, s, h in stations[:3]]
+        tube("Bow safety rail", rail_points, .024, "Zinc", 2)
+        for x, y, z in rail_points[1:]:
+            tube("Rail stanchion", [(x, y, z - .23), (x, y, z)], .022, "Zinc", 2)
+        panel("Recessed cabin windows", side * .79, 1.18, -.38, .056, 1.22, .35,
+              "VehicleGlass", .051, .014)
+    profile = [(-.77, .48), (-.80, 1.33), (-.65, 1.53), (.65, 1.53), (.80, 1.33), (.77, .48)]
+    section("Aluminum wheelhouse", [[(x * s, y, z) for x, z in profile]
+            for y, s in [(-1.48, .74), (-.98, .99), (.41, 1.0), (.75, .89)]], "Chalk", .038)
+    for x in (-.25, .25):
+        panel("Forward pilot glass", x, 1.23, -1.489, .40, .29, .083,
+              "VehicleGlass", .047, .012)
+    slab("Weather cap", 1.53, 1.45, -1.62, .77, .17, "Gold", .09)
+    radial("Telescoping pilot light mast", (.24, -.14, 0), 2, [(1.61, .053), (2.04, .033), (2.26, .038)],
+           "Zinc", 14)
+    panel("Pilot marker lamp", .24, 2.23, -.14, .105, .15, .105, "Amber", .023, .012)
+    panel("Aft tool locker", -.34, .64, 1.84, .65, .29, .72, "Blue", .063, .024)
+
+
+def shore_power_pedestal():
+    panel("Grouted equipment footing", 0, .065, -.35, .82, .13, .70, "Cast", .081, .028)
+    panel("Pressed electrical enclosure", 0, .65, -.225, .61, 1.08, .45, "Blue", .033, .021)
+    panel("Gasket and flange", 0, .66, -.26, .54, .96, .045, "Deep", .03, .006)
+    panel("Removable access door", 0, .66, -.287, .492, .912, .038, "Gold", .033, .008)
+    panel("Padlock recess", -.17, .62, -.302, .103, .17, .041, "Deep", .02, .003)
+    tube("Recessed swing handle", [(-.168, -.324, .568), (-.167, -.333, .61),
+         (-.145, -.326, .64), (-.137, -.318, .66)], .012, "Zinc", 2)
+    for z in (.39, .46, .94, 1.01):
+        panel("Rain-shedding ventilation slot", .06, z, -.302, .235, .028, .018, "Deep", .008, .003)
+    graphic("Equipment hazard placard", [(-.064, -.292, .743), (.167, -.292, .743),
+                                         (.167, -.292, .835), (-.064, -.292, .835)], "Caution")
+    for x in (-.119, .119):
+        radial("Sealed power outlet", (x, -.209, .27), 1, [(-.135, .056), (-.081, .063), (-.025, .053)],
+               "Zinc", 20)
+        tube("Cable strain relief", [(x, -.349, .263), (x, -.423, .251),
+             (x, -.504, .196), (x, -.573, .087), (x * 1.7, -.65, .032)], .019, "Rubber", 2)
 
 
 def market_shelter():
@@ -377,6 +444,8 @@ if __name__ == "__main__":
         ("Loading Shed Interior Bent",partial(shed_bent,False)),
         ("Pier Quay Deck",quay_deck),
         ("Pier Service Ferry",service_ferry),
+        ("Harbor Pilot Launch",harbor_pilot_launch),
+        ("Quay Shore Power",shore_power_pedestal),
         ("Tide Market Shelter",market_shelter),
         ("North Transfer Gatehouse",transfer_gatehouse),
     ]:

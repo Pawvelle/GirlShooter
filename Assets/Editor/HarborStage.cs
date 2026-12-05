@@ -107,7 +107,7 @@ public static partial class HarborStage
                        ?? AssetDatabase.LoadAssetAtPath<Texture2D>(operation + "Vita Portrait.png");
         game.ConfigurePresentation(
             AssetDatabase.LoadAssetAtPath<Font>(operation + "Harbor Interface.ttf"),
-            AssetDatabase.LoadAssetAtPath<Font>(operation + "Harbor Title.ttf"),
+            AssetDatabase.LoadAssetAtPath<Font>(operation + "BarlowCondensed-Bold.ttf"),
             AssetDatabase.LoadAssetAtPath<Font>(operation + "EBGaramond-Regular.ttf"),
             portrait);
 

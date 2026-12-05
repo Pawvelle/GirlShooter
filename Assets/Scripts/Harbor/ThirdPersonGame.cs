@@ -271,6 +271,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         UpdatePlayerFeedback(dt);
         reticleBloom = Mathf.Lerp(reticleBloom, Cone, 1f - Mathf.Exp(-18f * dt));
         FirePlayer();
+        UpdateCombatPresentation(Mathf.Min(Time.unscaledDeltaTime, .05f));
         bool freeMove = !aim && !firingInput && !player.Reloading && !crouched && slideLeft <= 0f && dashLeft <= 0f && combatFaceTimer <= 0f;
         float turnRate = Mathf.Clamp(bodyYawVel / 320f, -1f, 1f);
         float turnBrake = Mathf.Clamp01(turnBrakeTimer / 0.14f);
@@ -290,6 +291,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             Destroy(fighter.gameObject);
         }
         bots.Clear();
+        EndBossEncounter();
         popups.Clear();
         foreach (var projectile in projectiles) Destroy(projectile.Trail.gameObject);
         projectiles.Clear();
@@ -328,6 +330,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         comboUntil = 0f;
         roundTime = hitNoticeUntil = 0f;
         firedRounds = landedRounds = 0;
+        ResetCombatPresentation();
         shownHealth = 1f;
         bufferedShotUntil = -1f;
         roundRevealedAt = Time.unscaledTime;
@@ -392,12 +395,16 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
             savedTimeScale = Time.timeScale;
             Time.timeScale = 0f;
         }
-        else if (Time.timeScale == 0f)
-            Time.timeScale = savedTimeScale;
+        else
+        {
+            if (next != Phase.Play) EndBossEncounter();
+            if (Time.timeScale == 0f) Time.timeScale = savedTimeScale;
+        }
     }
 
     void OnDestroy()
     {
+        ReleaseHudFinish();
         if (phase == Phase.Pause) Time.timeScale = savedTimeScale;
         if (facadeGuardRoot != null) Destroy(facadeGuardRoot);
         if (dustMaterial != null) Destroy(dustMaterial);
