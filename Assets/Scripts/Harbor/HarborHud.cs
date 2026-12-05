@@ -406,6 +406,22 @@ public sealed partial class ThirdPersonGame
         DrawKeyPill(new Vector2(ult.x, (ult.y + jump.y) * .5f), 20f, "R");
     }
 
+    void DrawMagazine(float rightEdge, float y)
+    {
+        float pop = Mathf.Clamp01(1f - (Time.unscaledTime - shotSeenAt) * 12f);
+        bool low = player.Ammo <= 5;
+        Color ink = Color.Lerp(low ? Amber : Ivory, Amber, pop * (low ? .3f : .65f));
+        if (player.Reloading) ink = Color.Lerp(ink, Steel, .4f);
+        Type(new Rect(rightEdge - 96f, y - 36f, 92f, 44f), player.Ammo.ToString("00"),
+            34, ink, true, TextAnchor.MiddleRight, true, -.16f, 1.6f);
+        Type(new Rect(rightEdge - 96f, y + 14f, 92f, 16f), "/" + player.Reserve,
+            14, Steel, true, TextAnchor.MiddleRight, false, -.1f);
+        var pip = new Rect(rightEdge - 90f, y - 16f, 7f, 7f);
+        FillRounded(pip, Mint, 2f);
+        if (!automatic)
+            FillRounded(new Rect(pip.x + 1.7f, pip.y + 1.7f, pip.width - 3.4f, pip.height - 3.4f), ZzzFace, 1f);
+    }
+
     void EnsureClusterArt()
     {
         if (clusterArtReady) return;
