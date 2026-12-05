@@ -486,7 +486,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     void ReadFireInput(bool triggerHeld, bool triggerPressed, bool modePressed)
     {
-        if (modePressed)
+        // V is the only fire-mode toggle. Ignore it during a slide so that maneuver cannot flip auto.
+        if (modePressed && slideLeft <= 0f)
         {
             automatic = !automatic;
             bufferedShotUntil = -1d;
@@ -499,8 +500,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
 
     bool CeilingClear()
     {
-        var feet = player.transform.position;
-        return !Physics.CheckCapsule(feet + Vector3.up * 0.92f, feet + Vector3.up * 1.42f, 0.24f,
+        // A narrow overhead probe. The wide capsule used to catch the tall facade
+        // boxes beside a wall and leave the player crouched after a slide.
+        var feet = player.transform.position + Vector3.up * 0.2f;
+        return !Physics.SphereCast(feet + Vector3.up * 0.85f, 0.08f, Vector3.up, out _, 0.72f,
             MovementObstacleMask, QueryTriggerInteraction.Ignore);
     }
 
@@ -789,10 +792,17 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         yawRecovery *= .55f;
     }
 
-    static bool MuzzleObstructed(HarborFighter shooter, Vector3 muzzle)
+    bool MuzzleObstructed(HarborFighter shooter, Vector3 muzzle)
     {
-        return Physics.Linecast(shooter.Chest, muzzle, CoverMask, QueryTriggerInteraction.Ignore) ||
-            Physics.CheckSphere(muzzle, .005f, CoverMask, QueryTriggerInteraction.Ignore);
+        Vector3 chest = shooter.Chest;
+        Vector3 delta = muzzle - chest;
+        float distance = delta.magnitude;
+        if (distance < 0.02f) return false;
+        if (BlockingShot(chest, delta / distance, distance, shooter)) return true;
+        int count = Physics.OverlapSphereNonAlloc(muzzle, 0.02f, muzzleHits, BallisticsMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (StopsBullet(muzzleHits[i], shooter)) return true;
+        return false;
     }
 
     void Launch(HarborFighter shooter, Vector3 origin, Vector3 target, float cone)
@@ -853,13 +863,32 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var hit = candidates[i];
-            if (hit.distance >= closest) continue;
-            var fighter = hit.collider.GetComponentInParent<HarborFighter>();
-            if (fighter != null && (fighter == owner || fighter.Health == 0)) continue;
+            if (hit.distance >= closest || !StopsBullet(hit.collider, owner)) continue;
             first = hit;
             closest = hit.distance;
         }
         return first.collider != null;
+    }
+
+    readonly Collider[] muzzleHits = new Collider[8];
+
+    bool BlockingShot(Vector3 from, Vector3 direction, float distance, HarborFighter owner)
+    {
+        int count = Physics.RaycastNonAlloc(from, direction, hits, distance, BallisticsMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (StopsBullet(hits[i].collider, owner)) return true;
+        return false;
+    }
+
+    static bool StopsBullet(Collider collider, HarborFighter owner)
+    {
+        if (collider == null) return false;
+        // Movement boxes keep the body out of walls. They are not cover.
+        if (collider.gameObject.layer == FacadeGuardLayer) return false;
+        if (collider.name == "Building collision") return false;
+        var fighter = collider.GetComponentInParent<HarborFighter>();
+        if (fighter != null && (fighter == owner || fighter.Health == 0)) return false;
+        return true;
     }
 
     void TickProjectiles(float dt)
@@ -1144,6 +1173,10 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     {
         var district = GameObject.Find("Harbor District");
         if (district == null) return;
+        // Detailed cover meshes must stop shots without also shoving the body.
+        // The facade boxes on layer 8 remain the movement collision.
+        Physics.IgnoreLayerCollision(0, CoverSurfaceLayer, true);
+        Physics.IgnoreLayerCollision(FacadeGuardLayer, CoverSurfaceLayer, true);
         if (facadeGuardRoot != null) Destroy(facadeGuardRoot);
         facadeGuardRoot = new GameObject("Harbor Facade Guards");
         var guards = facadeGuardRoot.transform;
@@ -1273,9 +1306,9 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         cover.transform.SetPositionAndRotation(source.position, source.rotation);
         cover.transform.localScale = source.lossyScale;
         var shape = cover.AddComponent<MeshCollider>();
-        // These meshes answer cover queries. The facade guards handle movement contacts.
-        shape.excludeLayers = ~0;
-        shape.layerOverridePriority = 1;
+        // The body is kept off these meshes by the layer matrix below. Queries still hit them,
+        // so shots stop on the visible surface instead of the movement boxes.
+        shape.excludeLayers = 0;
         shape.sharedMesh = filter.sharedMesh;
     }
 }

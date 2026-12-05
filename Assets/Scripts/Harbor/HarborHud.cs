@@ -375,7 +375,7 @@ public sealed partial class ThirdPersonGame
         {
             Color ink = Color.Lerp(new Color32(64, 196, 28, 255), new Color32(226, 255, 72, 255),
                 Mathf.SmoothStep(0f, 1f, u));
-            float sheen = Mathf.Clamp01(.6f + .36f * v + .24f * Mathf.Exp(-Mathf.Pow((v - .82f) * 11f, 2f)));
+            float sheen = Mathf.Clamp01(.72f + .2f * v + .12f * Mathf.Exp(-Mathf.Pow((v - .84f) * 12f, 2f)));
             return Color.Lerp(Color.black, ink, sheen);
         });
     }

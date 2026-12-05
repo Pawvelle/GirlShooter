@@ -98,8 +98,8 @@ def base_disc(n, gold=False):
         ring = cov(r - (outer - n * 0.012)) * (1 - cov(r - ring_in))
         core = cov(r - (ring_in - n * 0.01))
         light = np.clip(0.55 - (y - c) / outer, 0, 1)
-        gold_hi = np.array([255, 214, 64], np.float32)
-        gold_lo = np.array([214, 132, 12], np.float32)
+        gold_hi = np.array([232, 176, 28], np.float32)
+        gold_lo = np.array([150, 86, 8], np.float32)
         ring_rgb = lerp(gold_lo, gold_hi, light)
         over(img, np.array([8, 8, 10], np.float32), body)
         over(img, ring_rgb, ring * body)
@@ -111,9 +111,9 @@ def base_disc(n, gold=False):
     else:
         lip = np.array([6, 7, 9], np.float32)
         bevel = np.clip(0.42 - (y - c) / outer, 0, 1)
-        bezel_rgb = lerp(np.array([4, 5, 7], np.float32), np.array([58, 64, 72], np.float32), bevel * bevel)
-        disc_rgb = lerp(np.array([8, 9, 11], np.float32), np.array([22, 24, 28], np.float32),
-                        np.clip(0.55 - (y - c) / inner, 0, 1))
+        bezel_rgb = lerp(np.array([2, 2, 3], np.float32), np.array([36, 40, 46], np.float32), bevel * bevel)
+        disc_rgb = lerp(np.array([5, 6, 8], np.float32), np.array([14, 15, 18], np.float32),
+                        np.clip(0.4 - (y - c) / inner, 0, 1))
         over(img, bezel_rgb, body)
         over(img, lip, (cov(r - outer) * (1 - cov(r - (outer - n * 0.012)))) * 0.9)
         core = cov(r - inner)
@@ -123,7 +123,7 @@ def base_disc(n, gold=False):
         over(img, np.array([0, 0, 0], np.float32), lip_shadow * 0.55)
     rim = cov(np.abs(r - (outer - n * 0.028)) - n * 0.007)
     rim *= np.clip(0.25 - (y - c) / outer, 0, 1)
-    over(img, np.array([255, 248, 230], np.float32), rim * body * (0.22 if not gold else 0.4))
+    over(img, np.array([236, 228, 210], np.float32), rim * body * (0.12 if not gold else 0.22))
     img[..., 3] = np.maximum(img[..., 3], body)
     return img
 
@@ -219,7 +219,7 @@ def paint_switch():
     thick = n * 0.055
     x, y = grid(n)
     r = np.hypot(x - c, y - c)
-    gold = np.array([255, 206, 32], np.float32)
+    gold = np.array([214, 150, 18], np.float32)
     icon = np.maximum(cov(stroke_discs(n, upper, thick)), cov(stroke_discs(n, pts2, thick)))
     over(img, gold, icon * cov(r - n * 0.30))
     return img
