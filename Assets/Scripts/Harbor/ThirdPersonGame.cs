@@ -334,7 +334,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         if (grade != null) grade.SetDeathEffect(0f);
         comboCount = 0;
         comboUntil = 0f;
-        roundTime = hitNoticeUntil = 0f;
+        roundTime = 0f;
         firedRounds = landedRounds = 0;
         ResetCombatPresentation();
         shownHealth = 1f;
@@ -925,7 +925,6 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
                 comboCount++;
                 comboUntil = Time.time + 4.2f;
                 hitFlash = down ? .34f : .22f;
-                hitNoticeUntil = Time.time + (down ? .68f : headshot ? .42f : .30f);
                 lastHeadshot = headshot;
                 lastKnockdown = down;
                 popups.Add(new DamagePopup
