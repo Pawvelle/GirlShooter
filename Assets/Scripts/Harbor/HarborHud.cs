@@ -26,7 +26,7 @@ public sealed partial class ThirdPersonGame
     readonly Dictionary<(int, bool, TextAnchor), GUIStyle> type = new Dictionary<(int, bool, TextAnchor), GUIStyle>();
     int titleSettleFrames, titleTotalSettleFrames;
     float titleElapsed, openingExitAt = -1f, openingExitElapsed, roundRevealedAt;
-    float roundTime, hitNoticeUntil, shownHealth = 1f;
+    float roundTime, shownHealth = 1f;
     int firedRounds, landedRounds;
     float mouseScale = 1f;
     float masterVolume = 1f;
@@ -127,6 +127,11 @@ public sealed partial class ThirdPersonGame
                 openingGlyphs[i] = new GUIContent(OpeningTitle[i].ToString());
         }
 
+        // Once the fade has started, keep the glyph layout. Rebuilding it when the
+        // game view size jitters repacks the font atlas and the letters hitch.
+        if (openingCachedSize > 0 && titleElapsed > 0.05f)
+            return;
+
         if (openingCachedSize == size
             && Mathf.Approximately(openingCachedWidth, width)
             && Mathf.Approximately(openingCachedHeight, height))
@@ -182,17 +187,19 @@ public sealed partial class ThirdPersonGame
     static readonly Color Lime = new Color32(240, 253, 95, 255);
     static readonly Color Mint = new Color32(74, 231, 191, 255);
     static readonly Color Slate = new Color32(42, 45, 52, 255);
-    static readonly Color DisabledInk = new Color32(135, 139, 145, 255);
     static readonly Color Vitality = new Color32(49, 255, 32, 255);
     static readonly Color VitalityEnd = new Color32(227, 255, 44, 255);
     static readonly Color HealthLoss = new Color32(99, 27, 45, 255);
-    static readonly Color DialMetal = new Color32(136, 142, 148, 255);
-    static readonly Color LockedMetal = new Color32(59, 62, 66, 255);
-    static readonly Color ChargeBlue = new Color32(124, 151, 255, 255);
+    static readonly Color ZzzHp = new Color32(198, 255, 52, 255);
+    static readonly Color ZzzHpLow = new Color32(255, 72, 92, 255);
+    static readonly Color ZzzFace = new Color32(16, 18, 22, 255);
+    static readonly Color ZzzChain = new Color32(72, 198, 255, 255);
+    static readonly Color ZzzMax = new Color32(255, 146, 40, 255);
+    static readonly Color ZzzCrit = new Color32(64, 214, 255, 255);
 
-    Texture2D plateFinish, dialFinish, meterFinish, healthyFinish;
-    Texture2D actionMarks, actionBezel;
-    bool preparedActionArt;
+    Texture2D plateFinish, meterFinish, healthyFinish;
+    Texture2D clusterAttack, clusterDash, clusterSkill, clusterSwitch, clusterUlt, clusterMouse;
+    bool clusterArtReady;
     float shotSeenAt = -10f, comboSeenAt = -10f;
     int displayedRounds, displayedCombo;
     readonly float[] actionPress = new float[(int)ActionGlyph.Switch + 1];
@@ -252,34 +259,19 @@ public sealed partial class ThirdPersonGame
         if (Event.current.type != EventType.Repaint) return;
 
         float x = w * .5f, y = h * .5f;
-        const float margin = 24f;
-
-        if (!preparedActionArt)
-        {
-            actionMarks = Resources.Load<Texture2D>("HarborHud/Marks");
-            actionBezel = Resources.Load<Texture2D>("HarborHud/Bezel");
-            preparedActionArt = true;
-        }
-
         DrawWorldOverlays(scale);
-        DrawOperator(new Rect(margin + 9f, margin + 4f, 326f, 57f));
-        if (bossTarget != null && bossTarget.isActiveAndEnabled && bossTarget.Health > 0)
-            DrawBoss(w - margin - 6f, margin + 4f, Mathf.Min(320f, w - 410f));
-        DrawActions(w - margin, h - margin);
-        if (player.Health > 0) DrawReticle(x, y);
-        else if (dyingTimer >= 0.35f)
-            DrawDeathBanner(w, h, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dyingTimer - 0.35f) / 0.70f)));
-
-        if (hitNoticeUntil > Time.time)
+        if (player.Health <= 0 && dyingTimer >= 0.2f)
         {
-            string notice = lastKnockdown ? "HOSTILE DOWN" : lastHeadshot ? "CRITICAL HIT" : "HIT";
-            float fade = Mathf.Clamp01((hitNoticeUntil - Time.time) * 6f);
-            Type(new Rect(x - 95f, y + 34f, 190f, 22f), notice, 12,
-                Tint(lastHeadshot || lastKnockdown ? Amber : Ivory, fade), true,
-                TextAnchor.MiddleCenter, true, -.16f, 1f);
+            float fade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dyingTimer - 0.2f) / 0.9f));
+            Fill(new Rect(0f, 0f, w, h), new Color(.28f, .015f, .04f, fade * .48f));
         }
-        else if (muzzleBlocked && aim)
-            Type(new Rect(x - 95f, y + 34f, 190f, 22f), "MUZZLE OBSTRUCTED", 11, Crimson, true, TextAnchor.MiddleCenter, true);
+
+        DrawParty(18f, 14f);
+        if (bossTarget != null && bossTarget.isActiveAndEnabled && bossTarget.Health > 0)
+            DrawBossBar(w - 18f, 14f);
+        if (comboCount >= 2) DrawChain(20f, 78f);
+        DrawSkillCluster(w - 16f, h - 8f);
+        if (player.Health > 0) DrawReticle(x, y);
 
         if (damageFlash > 0f)
         {
@@ -297,135 +289,234 @@ public sealed partial class ThirdPersonGame
         }
     }
 
-    void DrawOperator(Rect card)
+    void DrawParty(float x, float y)
     {
-        float fraction = player.Health / (float)player.MaxHealth;
+        float fraction = player.MaxHealth > 0 ? Mathf.Clamp01(player.Health / (float)player.MaxHealth) : 0f;
         bool critical = fraction <= .28f;
-        float warning = critical ? Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(Time.unscaledTime * 7.1f)) : 0f;
-        Color health = critical ? Color.Lerp(Crimson, new Color32(255, 136, 97, 255), warning * .45f) : Vitality;
-        Matrix4x4 matrix = Skew(card.center.y, -.23f);
-        FillRounded(new Rect(card.x + 3f, card.y + 4f, card.width, card.height), Tint(PanelDark, .42f), 10f);
-        FillRounded(card, PanelDark, 9f);
-        var face = new Rect(card.x + 3f, card.y + 3f, card.width - 6f, card.height - 6f);
-        DrawFinish(face, PlateFinish(), Slate, 7f);
-        Fill(new Rect(face.x + 9f, face.y + 1f, face.width - 18f, 1f), Tint(DialMetal, .36f));
-        var portrait = new Rect(card.x + 7f, card.y + 5f, 77f, 47f);
-        FillRounded(portrait, Slate, 4f);
-        if (profileArt != null)
-            GUI.DrawTexture(portrait, profileArt, ScaleMode.ScaleAndCrop, true, 0f, Color.white,
-                Vector4.zero, Vector4.one * 4f);
-        Fill(new Rect(portrait.xMax + 2f, portrait.y + 2f, 3f, portrait.height - 4f), health);
-        GUI.matrix = matrix;
+        float warning = critical ? .5f + .5f * Mathf.Sin(Time.unscaledTime * 7.1f) : 0f;
 
-        float x = card.x + 97f;
-        Type(new Rect(x, card.y + 3f, 116f, 22f), "VESPER", 22, Ivory, true, slant: -.14f);
-        Type(new Rect(card.xMax - 95f, card.y + 4f, 77f, 20f), player.Health + " / " + player.MaxHealth,
-            18, fraction <= .28f ? Crimson : Ivory, true, TextAnchor.MiddleRight, slant: -.17f);
-        var bar = new Rect(x, card.y + 26f, card.xMax - x - 16f, 13f);
-        SlantedMeter(bar, fraction, shownHealth, health, vitality: !critical);
+        // One sheared plate: hard portrait, thick HP, a static energy track, then two standby frames.
+        const float shear = -.42f;
+        float pivotY = y + 28f;
+        Matrix4x4 previous = Skew(pivotY, shear);
+
+        var portrait = new Rect(x, y + 2f, 46f, 40f);
+        Fill(new Rect(portrait.x - 2f, portrait.y - 2f, portrait.width + 4f, portrait.height + 4f), new Color32(6, 7, 9, 255));
+        Fill(new Rect(portrait.x - 1f, portrait.y - 1f, portrait.width + 2f, portrait.height + 2f),
+            critical ? Color.Lerp(ZzzHpLow, Ivory, warning) : new Color32(186, 194, 202, 255));
+        Fill(portrait, new Color32(10, 11, 14, 255));
+        if (profileArt != null)
+            GUI.DrawTexture(portrait, profileArt, ScaleMode.ScaleAndCrop, true);
+        Fill(new Rect(portrait.x, portrait.yMax - 11f, 18f, 11f), new Color(0f, 0f, 0f, .72f));
+        Type(new Rect(portrait.x, portrait.yMax - 12f, 18f, 12f), "01",
+            9, Ivory, true, TextAnchor.MiddleCenter, true, 0f, .7f);
+
+        float barX = portrait.xMax + 5f;
+        float barW = 188f;
+        Type(new Rect(barX + 2f, portrait.y - 1f, 110f, 13f), "VESPER",
+            12, Ivory, true, TextAnchor.MiddleLeft, true, -.04f, .8f);
+
+        var hp = new Rect(barX, portrait.y + 14f, barW, 13f);
+        Fill(new Rect(hp.x - 1.5f, hp.y - 1.5f, hp.width + 3f, hp.height + 3f), new Color32(4, 5, 7, 255));
+        Fill(hp, new Color32(12, 14, 16, 255));
+        float ghost = Mathf.Clamp01(shownHealth);
+        if (ghost > fraction + .012f)
+            Fill(new Rect(hp.x, hp.y, hp.width * ghost, hp.height), new Color(.75f, .8f, .84f, .45f));
+        if (fraction > .001f)
+        {
+            var fill = new Rect(hp.x, hp.y, Mathf.Max(3f, hp.width * fraction), hp.height);
+            Color prev = GUI.color;
+            GUI.color = DisplayColor(critical ? Color.Lerp(Color.white, new Color(1f, .7f, .5f), warning) : Color.white);
+            GUI.DrawTextureWithTexCoords(fill, PartyHealthFill(critical), new Rect(0f, 0f, Mathf.Clamp01(fraction), 1f));
+            GUI.color = prev;
+            Fill(new Rect(fill.x, fill.y, fill.width, 2f), new Color(1f, 1f, 1f, .28f));
+        }
+        Type(new Rect(hp.x, hp.y - 1f, hp.width - 4f, hp.height + 2f), player.Health + "/" + player.MaxHealth,
+            11, Ivory, true, TextAnchor.MiddleRight, true, 0f, 1f);
+
+        var energy = new Rect(barX, hp.yMax + 3f, barW, 4f);
+        Fill(energy, new Color32(8, 12, 18, 255));
+        Fill(new Rect(energy.x, energy.y, energy.width * .22f, energy.height), new Color32(48, 168, 214, 255));
+
+        DrawStandby(barX + barW + 8f, portrait.y + 6f);
+        DrawStandby(barX + barW + 8f + 62f, portrait.y + 6f);
+        GUI.matrix = previous;
+    }
+
+    void DrawStandby(float x, float y)
+    {
+        var face = new Rect(x, y, 22f, 26f);
+        Fill(new Rect(face.x - 1.5f, face.y - 1.5f, face.width + 3f, face.height + 3f), new Color32(6, 7, 9, 255));
+        Fill(face, new Color32(16, 18, 22, 255));
+        Fill(new Rect(face.x + 4f, face.y + 7f, face.width - 8f, 8f), new Color32(42, 46, 52, 255));
+        var bar = new Rect(x, face.yMax + 3f, 34f, 4f);
+        Fill(new Rect(bar.x - 1f, bar.y - 1f, bar.width + 2f, bar.height + 2f), new Color32(4, 5, 7, 255));
+        Fill(bar, new Color32(18, 22, 26, 255));
+    }
+
+    Texture2D partyHealthFill, partyHealthCritical;
+
+    Texture2D PartyHealthFill(bool critical)
+    {
         if (critical)
         {
-            float lineWidth = Mathf.Clamp01(fraction / .28f) * 25f + 8f;
-            Fill(new Rect(card.xMax - lineWidth - 9f, card.yMax - 7f, lineWidth, 2f),
-                Tint(Crimson, .42f + warning * .53f));
+            return partyHealthCritical ??= FinishTexture("HP critical", 128, 16, (u, v) =>
+            {
+                Color ink = Color.Lerp(new Color32(176, 24, 48, 255), new Color32(255, 168, 96, 255),
+                    Mathf.SmoothStep(0f, 1f, u));
+                float sheen = Mathf.Clamp01(.58f + .36f * v + .2f * Mathf.Exp(-Mathf.Pow((v - .8f) * 10f, 2f)));
+                return Color.Lerp(Color.black, ink, sheen);
+            });
         }
-        Matrix4x4 gaugeMatrix = Skew(bar.center.y, -.35f);
-        for (int i = 1; i < 4; i++)
+        return partyHealthFill ??= FinishTexture("HP vitality", 128, 16, (u, v) =>
         {
-            float tick = bar.x + bar.width * i / 4f;
-            Fill(new Rect(tick, bar.yMax - 4f, 1.1f, 4f), Tint(PanelDark, .75f));
-        }
-        GUI.matrix = gaugeMatrix;
-        for (int i = 0; i < MaxDashCharges; i++)
-        {
-            float charge = Mathf.Clamp01(dashCharges - i);
-            var pip = new Rect(x + i * 39f, card.y + 44f, 34f, 6f);
-            SlantedMeter(pip, charge, 0f, charge >= 1f ? ChargeBlue : Color.Lerp(Slate, ChargeBlue, .70f));
-        }
-
-        int remaining = 0;
-        foreach (var bot in bots)
-            if (bot.Fighter != null && bot.Fighter.Health > 0) remaining++;
-        Type(new Rect(card.x + 4f, card.yMax + 8f, card.width, 20f),
-            "PIER 04     /     " + remaining.ToString("00") + " HOSTILES", 15, Ivory, true,
-            TextAnchor.MiddleLeft, true);
-        if (comboCount >= 2) DrawStreak(new Vector2(card.x + 7f, card.yMax + 27f));
+            Color ink = Color.Lerp(new Color32(64, 196, 28, 255), new Color32(226, 255, 72, 255),
+                Mathf.SmoothStep(0f, 1f, u));
+            float sheen = Mathf.Clamp01(.72f + .2f * v + .12f * Mathf.Exp(-Mathf.Pow((v - .84f) * 12f, 2f)));
+            return Color.Lerp(Color.black, ink, sheen);
+        });
     }
 
-    void DrawStreak(Vector2 top)
+    void DrawBossBar(float right, float y)
+    {
+        float fraction = bossTarget.MaxHealth > 0 ? Mathf.Clamp01(bossTarget.Health / (float)bossTarget.MaxHealth) : 0f;
+        const float width = 228f;
+        float barH = 13f;
+        float barY = y + 22f;
+        var track = new Rect(right - width, barY, width, barH);
+        FillRounded(new Rect(track.x - 10f, track.y - 18f, track.width + 18f, barH + 26f),
+            new Color(0f, 0f, 0f, .72f), 8f);
+        FillRounded(track, new Color(0f, 0f, 0f, .92f), 4f);
+        var inner = new Rect(track.x + 1.3f, track.y + 1.3f, track.width - 2.6f, track.height - 2.6f);
+        if (fraction > .001f)
+            FillRounded(new Rect(inner.x, inner.y, Mathf.Max(inner.height, inner.width * fraction), inner.height),
+                fraction <= .28f ? ZzzHpLow : ZzzHp, inner.height * .45f);
+        var label = new Rect(track.x, track.y - 17f, track.width, 16f);
+        if (!string.IsNullOrWhiteSpace(bossName))
+            Type(new Rect(label.x, label.y, label.width * .58f, label.height), bossName,
+                12, Ivory, true, TextAnchor.MiddleLeft, true, -.06f, 1f);
+        Type(label, bossTarget.Health + "/" + bossTarget.MaxHealth,
+            12, Ivory, true, TextAnchor.MiddleRight, true, -.08f, 1f);
+    }
+
+    void DrawChain(float x, float y)
     {
         float life = Mathf.Clamp01((comboUntil - Time.time) / 4.2f);
-        float pop = Mathf.Clamp01(1f - (Time.unscaledTime - comboSeenAt) * 7f);
-        Color accent = comboCount >= 5 ? Amber : Lime;
-        string count = comboCount.ToString("00");
-        float countWidth = Mathf.Max(53f, count.Length * 24f);
-        var label = new Rect(top.x + countWidth + 9f, top.y + 19f, 106f, 22f);
-        Plate(label, accent, -.24f);
-        Type(label, "HIT STREAK", 15, PanelDark, true, TextAnchor.MiddleCenter, slant: -.11f);
-        Type(new Rect(top.x, top.y - 4f - pop * 3f, countWidth + 10f, 51f), count,
-            Mathf.RoundToInt(43f + pop * 7f), Color.Lerp(accent, Ivory, pop * .7f), true,
-            TextAnchor.MiddleLeft, true, -.23f, 2f);
-        SlantedMeter(new Rect(label.x + 3f, label.yMax + 2f, label.width - 6f, 3f), life, 0f, accent);
+        float pop = Mathf.Clamp01(1f - (Time.unscaledTime - comboSeenAt) * 8f);
+        float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(life / .16f));
+        bool maximum = comboCount >= 8;
+        Type(new Rect(x - 6f, y - 18f - pop * 6f, 250f, 86f), comboCount.ToString("0000"),
+            Mathf.RoundToInt(62f + pop * 8f), Tint(Ivory, alpha), true,
+            TextAnchor.MiddleLeft, true, -.2f, 2.6f);
+        Type(new Rect(x + 2f, y + 64f, 170f, 22f), maximum ? "MAXIMUM" : "CHAIN",
+            16, Tint(maximum ? ZzzMax : ZzzChain, alpha), true,
+            TextAnchor.MiddleLeft, true, -.18f, 1.25f);
     }
 
-    void DrawBoss(float right, float y, float width)
+    // Bottom-right cluster: attack (LMB), dash (Shift), inert skill, jump (Space), reload (R).
+    void DrawSkillCluster(float right, float bottom)
     {
-        var card = new Rect(right - width, y, width, 49f);
-        Plate(card, Slate, .24f);
-        string name = string.IsNullOrWhiteSpace(bossName) ? bossTarget.gameObject.name : bossName;
-        Type(new Rect(card.x + 16f, y + 4f, width - 100f, 21f), name, 18, Ivory, true);
-        Type(new Rect(right - 88f, y + 4f, 72f, 21f), bossTarget.Health + " / " + bossTarget.MaxHealth,
-            15, Ivory, true, TextAnchor.MiddleRight);
-        SlantedMeter(new Rect(card.x + 16f, y + 28f, width - 32f, 10f),
-            bossTarget.Health / (float)bossTarget.MaxHealth, 0f, Amber);
-    }
+        EnsureClusterArt();
+        const float d = 52f;
+        const float step = 60f;
+        float y = bottom - 50f;
+        float goldX = right - 32f;
+        var jump = new Vector2(goldX, y);
+        var skill = new Vector2(goldX - step, y);
+        var dodge = new Vector2(goldX - step * 2f, y);
+        var attack = new Vector2(goldX - step * 3f, y);
+        var ult = new Vector2(goldX, y - 70f);
 
-    void DrawActions(float right, float bottom)
-    {
-        float y = bottom - 79f;
-        ActionButton(new Vector2(right - 266f, y - 2f), 71f, ActionGlyph.Fire, "FIRE", "LMB", Ivory);
-        ActionButton(new Vector2(right - 180f, y + 6f), 62f, ActionGlyph.Aim, "AIM", "RMB", Mint);
-        ActionButton(new Vector2(right - 105f, y + 8f), 55f, ActionGlyph.Skill, "SKILL", null, DisabledInk);
-        ActionButton(new Vector2(right - 32f, y + 8f), 55f, ActionGlyph.Switch, "SWITCH", null, DisabledInk);
+        DrawMagazine(attack.x - 32f, y);
 
-        float upper = y - 85f;
-        float recharge = dashCharges < MaxDashCharges ? Mathf.Clamp01(dashCharges % 1f) : -1f;
-        string dashLabel = dashCharges < 1f && dashLeft <= 0f
-            ? ((1f - dashCharges) * DashRechargeDuration).ToString("0.0") + "s" : "DASH";
-        ActionButton(new Vector2(right - 31f, upper), 43f, ActionGlyph.Dash, dashLabel, "F",
-            dashCharges >= 1f || dashLeft > 0f ? Lime : ChargeBlue, recharge);
-        ActionButton(new Vector2(right - 101f, upper + 1f), 39f, ActionGlyph.Stance,
-            IsSliding ? "SLIDE" : "STANCE", "C", SlideReady || crouched || IsSliding ? Ivory : Steel,
-            !IsSliding && !SlideReady ? 1f - slideCooldown / SlideCooldown : -1f);
-        ActionButton(new Vector2(right - 171f, upper + 3f), 38f, ActionGlyph.Jump, "JUMP", "SPACE", Ivory);
+        float firePress = actionPress[(int)ActionGlyph.Fire];
+        Color fireTint = player.Reloading ? new Color(.72f, .72f, .72f, 1f) : Color.white;
+        DrawClusterSprite(attack, d, clusterAttack, firePress, fireTint);
+        DrawMousePill(new Vector2(attack.x, attack.y + d * .5f + 12f));
 
-        var ammo = new Rect(right - 495f, bottom - 101f, 164f, 78f);
-        Plate(ammo, Slate, -.22f);
-        Type(new Rect(ammo.x + 16f, ammo.y + 4f, 76f, 16f), "HBR-30X", 13, Steel, true);
-        Type(new Rect(ammo.xMax - 67f, ammo.y + 4f, 52f, 16f), automatic ? "V   AUTO" : "V   SEMI",
-            12, Mint, true, TextAnchor.MiddleRight);
-        float shotPop = Mathf.Clamp01(1f - (Time.unscaledTime - shotSeenAt) * 12f);
-        Color rounds = player.Ammo <= 5 ? Amber : Ivory;
-        Type(new Rect(ammo.x + 14f, ammo.y + 17f, 60f, 39f), player.Ammo.ToString("00"), 37,
-            Color.Lerp(rounds, Amber, shotPop * .65f), true, slant: -.19f);
-        Type(new Rect(ammo.x + 69f, ammo.y + 28f, 74f, 27f), "/ " + player.Reserve, 21, Steel, true,
-            slant: -.13f);
-
-        var feed = new Rect(ammo.x + 14f, ammo.y + 60f, 136f, 8f);
-        if (player.Reloading)
-            SlantedMeter(feed, player.ReloadProgress, 0f, Lime);
-        else
+        float dashPress = actionPress[(int)ActionGlyph.Dash];
+        bool dashLocked = dashCharges < 1f;
+        DrawClusterSprite(dodge, d, clusterDash, dashPress, dashLocked ? new Color(.5f, .5f, .5f, 1f) : Color.white);
+        if (dashLocked)
         {
-            const int sections = 6;
-            float count = player.Ammo * sections / (float)HarborFighter.Capacity;
-            for (int i = 0; i < sections; i++)
-                SlantedMeter(new Rect(feed.x + feed.width * i / sections, feed.y, feed.width / sections - 1.5f, feed.height),
-                    Mathf.Clamp01(count - i), 0f, player.Ammo <= 5 ? Amber : Mint);
+            float remain = (1f - Mathf.Clamp01(dashCharges)) * DashRechargeDuration;
+            Type(Disc(dodge, 36f), Mathf.Max(1, Mathf.CeilToInt(remain)).ToString(),
+                16, Ivory, true, TextAnchor.MiddleCenter, true, 0f, 1.2f);
         }
+        DrawKeyPill(new Vector2(dodge.x, dodge.y + d * .5f + 12f), 46f, "Shift");
 
-        ActionButton(new Vector2(ammo.xMax - 16f, upper + 4f), 42f, ActionGlyph.Reload,
-            player.Reloading ? "LOADING" : "RELOAD", "R", Lime, player.Reloading ? player.ReloadProgress : -1f);
+        DrawClusterSprite(skill, d, clusterSkill, 0f, Color.white);
+
+        float jumpPress = actionPress[(int)ActionGlyph.Jump];
+        DrawClusterSprite(jump, d, clusterSwitch, jumpPress, Color.white);
+        DrawKeyPill(new Vector2(jump.x, jump.y + d * .5f + 12f), 52f, "Space");
+
+        float reloadPress = actionPress[(int)ActionGlyph.Reload];
+        DrawClusterSprite(ult, d, clusterUlt, reloadPress, Color.white);
+        DrawKeyPill(new Vector2(ult.x, (ult.y + jump.y) * .5f), 20f, "R");
     }
+
+    void DrawMagazine(float rightEdge, float y)
+    {
+        float pop = Mathf.Clamp01(1f - (Time.unscaledTime - shotSeenAt) * 12f);
+        bool low = player.Ammo <= 5;
+        Color ink = Color.Lerp(low ? Amber : Ivory, Amber, pop * (low ? .3f : .65f));
+        if (player.Reloading) ink = Color.Lerp(ink, Steel, .4f);
+        Type(new Rect(rightEdge - 96f, y - 36f, 92f, 44f), player.Ammo.ToString("00"),
+            34, ink, true, TextAnchor.MiddleRight, true, -.16f, 1.6f);
+        Type(new Rect(rightEdge - 96f, y + 14f, 92f, 16f), "/" + player.Reserve,
+            14, Steel, true, TextAnchor.MiddleRight, false, -.1f);
+    }
+
+    void EnsureClusterArt()
+    {
+        if (clusterArtReady) return;
+        clusterAttack = Resources.Load<Texture2D>("HarborHud/ClusterAttack");
+        clusterDash = Resources.Load<Texture2D>("HarborHud/ClusterDash");
+        clusterSkill = Resources.Load<Texture2D>("HarborHud/ClusterSkill");
+        clusterSwitch = Resources.Load<Texture2D>("HarborHud/ClusterSwitch");
+        clusterUlt = Resources.Load<Texture2D>("HarborHud/ClusterUlt");
+        clusterMouse = Resources.Load<Texture2D>("HarborHud/ClusterMouse");
+        clusterArtReady = true;
+    }
+
+    void DrawClusterSprite(Vector2 center, float diameter, Texture2D tex, float press, Color tint)
+    {
+        float size = diameter * (1f - .04f * Mathf.Clamp01(press));
+        var rect = Disc(center, size);
+        if (tex == null)
+        {
+            FillRounded(rect, ZzzFace, size * .5f);
+            return;
+        }
+        Color previous = GUI.color;
+        GUI.color = DisplayColor(tint);
+        GUI.DrawTexture(rect, tex, ScaleMode.ScaleToFit, true);
+        GUI.color = previous;
+    }
+
+    void DrawKeyPill(Vector2 center, float width, string text)
+    {
+        float height = 15f;
+        var rect = new Rect(center.x - width * .5f, center.y - height * .5f, width, height);
+        FillRounded(rect, new Color(0f, 0f, 0f, .94f), height * .48f);
+        Type(rect, text, 12, Color.white, true, TextAnchor.MiddleCenter);
+    }
+
+    void DrawMousePill(Vector2 center)
+    {
+        var pill = new Rect(center.x - 10f, center.y - 8f, 20f, 16f);
+        FillRounded(pill, new Color(0f, 0f, 0f, .94f), 8f);
+        if (clusterMouse == null) return;
+        var icon = new Rect(center.x - 5.5f, center.y - 6.5f, 11f, 13f);
+        Color previous = GUI.color;
+        GUI.color = DisplayColor(Color.white);
+        GUI.DrawTexture(icon, clusterMouse, ScaleMode.ScaleToFit, true);
+        GUI.color = previous;
+    }
+
+    static Rect Disc(Vector2 center, float diameter) =>
+        new Rect(center.x - diameter * .5f, center.y - diameter * .5f, diameter, diameter);
 
     enum ActionGlyph { Fire, Aim, Dash, Stance, Jump, Reload, Skill, Switch }
 
@@ -484,91 +575,6 @@ public sealed partial class ThirdPersonGame
     {
         Plate(rect, Slate, -.1f);
         Type(rect, key, rect.height > 15f ? 13 : 10, ink, true, TextAnchor.MiddleCenter);
-    }
-
-    void ActionButton(Vector2 center, float diameter, ActionGlyph glyph, string name, string key,
-        Color ink, float progress = -1f)
-    {
-        bool locked = key == null;
-        bool compact = diameter < 45f;
-        float half = diameter * .5f;
-        float press = actionPress[(int)glyph];
-        float pulse = glyph == ActionGlyph.Fire ? Mathf.Clamp01(1f - (Time.unscaledTime - shotSeenAt) * 10f) : 0f;
-        var shell = new Rect(center.x - half, center.y - half, diameter, diameter);
-        var shadow = new Rect(shell.x + 1f, shell.y + 3f, diameter, diameter);
-        FillRounded(shadow, Tint(PanelDark, .66f), half);
-        if (actionBezel != null)
-        {
-            Color metal = locked ? LockedMetal : Color.Lerp(DialMetal, Ivory, .72f);
-            DrawFinish(shell, actionBezel, metal, 0f);
-        }
-        else
-            DialLayer(shell, 0f, locked ? LockedMetal : DialMetal);
-
-        float lip = half * .39f;
-        Color face = Color.Lerp(locked ? Panel : Slate, ink, press * .92f);
-        DialLayer(shell, lip, face);
-        Color strokes = Color.Lerp(ink, PanelDark, press);
-        float radius = half * .865f;
-        if (progress >= 0f)
-        {
-            Arc(center, radius, -90f, 270f, compact ? 2.6f : 3.4f, Slate);
-            Arc(center, radius, -90f, -90f + Mathf.Clamp01(progress) * 360f, compact ? 2.6f : 3.4f, ink);
-        }
-        else if (!locked && (!compact || press > 0f))
-        {
-            Arc(center, radius, -157f, -76f, 2.1f + pulse, Color.Lerp(ink, Ivory, pulse));
-            Arc(center, radius, 30f, 57f, 1.9f, Tint(ink, .69f + press * .31f));
-        }
-
-        DrawActionMark(glyph, center + Vector2.down * press, diameter * (.59f - .05f * press), strokes);
-        if (locked)
-            DrawLockSeal(new Vector2(shell.xMax - 7f, shell.yMax - 9f));
-        else
-        {
-            float keyWidth = Mathf.Max(23f, 10f + key.Length * 6f);
-            KeyChip(new Rect(center.x - keyWidth * .5f, shell.yMax + 4f, keyWidth, 16f), key,
-                Color.Lerp(ink, Ivory, press * .55f));
-        }
-        float labelY = shell.yMax + (locked ? 14f : 22f);
-        Type(new Rect(center.x - 36f, labelY, 72f, 15f), name, compact ? 11 : 14,
-            locked ? DisabledInk : Ivory, true, TextAnchor.MiddleCenter, true, -.12f, 1.2f);
-    }
-
-    void DrawActionMark(ActionGlyph glyph, Vector2 center, float size, Color stroke)
-    {
-        if (actionMarks == null) return;
-        int index = (int)glyph;
-        var uv = new Rect(index % 4 * .25f, (1 - index / 4) * .5f, .25f, .5f);
-        var bounds = new Rect(center.x - size * .5f, center.y - size * .5f, size, size);
-        Color restore = GUI.color;
-        GUI.color = DisplayColor(stroke);
-        GUI.DrawTextureWithTexCoords(bounds, actionMarks, uv, true);
-        GUI.color = restore;
-    }
-
-    static void DrawLockSeal(Vector2 center)
-    {
-        FillRounded(new Rect(center.x - 8f, center.y - 8f, 16f, 16f), PanelDark, 8f);
-        FillRounded(new Rect(center.x - 3.3f, center.y - 5f, 6.6f, 7f), DisabledInk, 2.5f);
-        FillRounded(new Rect(center.x - 1.6f, center.y - 3.3f, 3.2f, 5f), PanelDark, 1.3f);
-        FillRounded(new Rect(center.x - 4.5f, center.y - 1f, 9f, 6.5f), DisabledInk, 1.3f);
-        Fill(new Rect(center.x - .6f, center.y + .6f, 1.2f, 2.7f), PanelDark);
-    }
-
-    void DialLayer(Rect shell, float inset, Color metal)
-    {
-        var face = new Rect(shell.x + inset, shell.y + inset, shell.width - 2f * inset, shell.height - 2f * inset);
-        dialFinish ??= FinishTexture("HUD dial finish", 96, 96, (x, y) =>
-        {
-            float dx = 2f * x - 1f, dy = 2f * y - 1f;
-            float radius = Mathf.Sqrt(dx * dx + dy * dy);
-            float rim = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.68f, .97f, radius));
-            float reflection = Mathf.Clamp01(.36f + .58f * y + .16f * Mathf.Cos(dx * 4.4f + dy));
-            float grain = Mathf.Cos((x * .64f + y) * 171f) * .038f;
-            return Color.Lerp(Color.black, Color.white, Mathf.Clamp01(.62f + rim * (.12f + reflection * .22f) + grain));
-        });
-        DrawFinish(face, dialFinish, metal, face.width * .5f);
     }
 
     static void Arc(Vector2 center, float radius, float start, float end, float width, Color color)
@@ -641,9 +647,10 @@ public sealed partial class ThirdPersonGame
     void ReleaseHudFinish()
     {
         Destroy(plateFinish);
-        Destroy(dialFinish);
         Destroy(meterFinish);
         Destroy(healthyFinish);
+        Destroy(partyHealthFill);
+        Destroy(partyHealthCritical);
     }
 
     static void Stroke(Vector2 a, Vector2 b, float width, Color ink)
@@ -670,17 +677,21 @@ public sealed partial class ThirdPersonGame
             if (Physics.Linecast(view.transform.position, wp, CoverMask, QueryTriggerInteraction.Ignore)) continue;
             float sx = sp.x * invScale;
             float sy = (Screen.height - sp.y) * invScale;
-            var pivot = new Vector2(sx, sy);
-            Diamond(pivot, 4.5f, PanelDark);
-            Diamond(pivot, 2.7f, Amber);
+            float hp = bot.Fighter.MaxHealth > 0 ? bot.Fighter.Health / (float)bot.Fighter.MaxHealth : 0f;
             if (bot.DamagedUntil >= Time.time)
             {
-                float hp = bot.Fighter.Health / (float)bot.Fighter.MaxHealth;
-                var plate = new Rect(sx - 33f, sy - 29f, 66f, 21f);
-                Plate(plate, Slate, -.18f);
-                Type(new Rect(plate.x, plate.y, plate.width, 15f),
-                    "KITE-04", 9, Ivory, true, TextAnchor.MiddleCenter);
-                SlantedMeter(new Rect(plate.x + 6f, plate.y + 15f, plate.width - 12f, 3f), hp, 0f, Amber);
+                var bar = new Rect(sx - 24f, sy - 9f, 48f, 4.5f);
+                FillRounded(new Rect(bar.x - 1f, bar.y - 1f, bar.width + 2f, bar.height + 2f),
+                    new Color(0f, 0f, 0f, .8f), 2f);
+                if (hp > .001f)
+                    FillRounded(new Rect(bar.x, bar.y, Mathf.Max(3f, bar.width * hp), bar.height),
+                        hp <= .28f ? ZzzHpLow : ZzzHp, 2f);
+            }
+            else
+            {
+                var pivot = new Vector2(sx, sy);
+                Diamond(pivot, 2.4f, new Color(0f, 0f, 0f, .55f));
+                Diamond(pivot, 1.35f, ZzzHp);
             }
         }
 
@@ -695,13 +706,11 @@ public sealed partial class ThirdPersonGame
             float sy = (Screen.height - sp.y) * invScale;
             float alpha = 1f - Mathf.SmoothStep(.38f, 1f, t);
             float emphasis = Mathf.Clamp01(1f - t * 6f);
-            Color col = p.Blast ? Amber : p.Crit ? Lime : Ivory;
-            Type(new Rect(sx - 55f, sy - 17f, 110f, 30f), p.Value.ToString(),
-                Mathf.RoundToInt((p.Crit ? 27f : 20f) + emphasis * 5f),
-                Tint(col, alpha), true, TextAnchor.MiddleCenter, true, -.21f, 1.6f);
-            if (p.Blast || p.Crit)
-                Type(new Rect(sx - 43f, sy + 8f, 86f, 16f), p.Blast ? "BLAST" : "CRITICAL",
-                    10, Tint(col, alpha), true, TextAnchor.MiddleCenter, true, -.15f, 1f);
+            bool heavy = p.Crit || p.Blast;
+            Type(new Rect(sx - 72f, sy - 26f, 144f, 48f), heavy ? p.Value + "!!" : p.Value.ToString(),
+                Mathf.RoundToInt((heavy ? 30f : 18f) + emphasis * 6f),
+                Tint(heavy ? ZzzCrit : new Color32(232, 246, 255, 255), alpha), true,
+                TextAnchor.MiddleCenter, true, -.18f, 1.8f);
         }
     }
 
@@ -738,19 +747,6 @@ public sealed partial class ThirdPersonGame
         Fill(new Rect(x - dotHalf - 1f, y - dotHalf - 1f, (dotHalf + 1f) * 2f, (dotHalf + 1f) * 2f), shadowCol);
         Fill(new Rect(x - dotHalf, y - dotHalf, dotHalf * 2f, dotHalf * 2f), Tint(dotCol, 0.98f));
 
-        if (sight > 0.05f)
-        {
-            float bracketX = Mathf.Lerp(32f, 24f, sight);
-            float bracketH = 18f * sight;
-            Color bCol = Tint(Cyan, 0.65f * sight);
-            Fill(new Rect(x - bracketX, y - bracketH * 0.5f, 1.5f, bracketH), bCol);
-            Fill(new Rect(x - bracketX, y - bracketH * 0.5f, 5f, 1.4f), bCol);
-            Fill(new Rect(x - bracketX, y + bracketH * 0.5f - 1.4f, 5f, 1.4f), bCol);
-            Fill(new Rect(x + bracketX - 1.5f, y - bracketH * 0.5f, 1.5f, bracketH), bCol);
-            Fill(new Rect(x + bracketX - 5f, y - bracketH * 0.5f, 5f, 1.4f), bCol);
-            Fill(new Rect(x + bracketX - 5f, y + bracketH * 0.5f - 1.4f, 5f, 1.4f), bCol);
-        }
-
         if (hitFlash <= 0f) return;
 
         Matrix4x4 matrix = GUI.matrix;
@@ -769,14 +765,6 @@ public sealed partial class ThirdPersonGame
         GUI.matrix = matrix;
     }
 
-    void DrawDeathBanner(float w, float h, float fade)
-    {
-        if (fade <= .005f) return;
-        var caption = new Rect(w * .5f - 132f, h * .5f - 115f, 264f, 58f);
-        Plate(caption, Tint(Crimson, fade), -.24f);
-        Type(caption, "OPERATOR DOWN", 31, Tint(Ivory, fade), true, TextAnchor.MiddleCenter);
-    }
-
     void DrawMenu(float w, float h)
     {
         Fill(new Rect(0f, 0f, w, h), Tint(PanelDark, .56f));
@@ -791,53 +779,52 @@ public sealed partial class ThirdPersonGame
             return;
         }
 
-        var dock = new Rect(w - 486f, h * .5f - 245f, 430f, 490f);
-        MenuSurface(dock, "PAUSED", Lime);
-        float x = dock.x + 26f;
-        float width = dock.width - 52f;
-        float y = dock.y + 117f;
+        var dock = new Rect(w * .5f - 214f, h * .5f - 214f, 428f, 428f);
+        MenuSurface(dock, "PAUSED", MenuYellow);
+        float x = dock.x + 28f;
+        float width = dock.width - 56f;
+        float y = dock.y + 86f;
 
-        Setting(new Rect(x, y, width, 48f), "AIM SENSITIVITY", ref mouseScale, .45f, 1.8f);
-        Setting(new Rect(x, y + 56f, width, 48f), "MASTER AUDIO", ref masterVolume, 0f, 1f);
+        Setting(new Rect(x, y, width, 46f), "AIM SENSITIVITY", ref mouseScale, .45f, 1.8f);
+        Setting(new Rect(x, y + 52f, width, 46f), "MASTER AUDIO", ref masterVolume, 0f, 1f);
         AudioListener.volume = masterVolume;
 
-        if (MenuButton(new Rect(x, y + 125f, width, 51f), "RESUME", "ESC", primary: true))
+        if (MenuButton(new Rect(x, y + 116f, width, 46f), "RESUME", "ESC", primary: true))
         {
             SetPhase(Phase.Play);
             return;
         }
-        if (MenuButton(new Rect(x, y + 184f, width, 43f), "CONTROLS"))
+        if (MenuButton(new Rect(x, y + 170f, width, 40f), "CONTROLS"))
         {
             pauseShowControls = true;
             return;
         }
-        if (MenuButton(new Rect(x, y + 235f, width, 43f), "RESTART"))
+        if (MenuButton(new Rect(x, y + 216f, width, 40f), "RESTART"))
         {
             Begin();
             return;
         }
-        if (MenuButton(new Rect(x, y + 286f, width, 43f), "RETURN TO TITLE"))
+        if (MenuButton(new Rect(x, y + 262f, width, 40f), "RETURN TO TITLE"))
             SetPhase(Phase.Title);
     }
 
     void DrawControls(float w, float h)
     {
-        var dock = new Rect(w * .5f - 337f, h * .5f - 245f, 674f, 490f);
-        MenuSurface(dock, "CONTROLS", Lime);
-        float x = dock.x + 26f;
-        float y = dock.y + 118f;
+        var dock = new Rect(w * .5f - 330f, h * .5f - 230f, 660f, 460f);
+        MenuSurface(dock, "CONTROLS", MenuYellow);
+        float x = dock.x + 28f;
+        float y = dock.y + 88f;
         float right = x + 316f;
         Control(x, y, "WASD", "MOVE");
         Control(x, y + 44f, "LMB", "FIRE");
         Control(x, y + 88f, "RMB", "SHOULDER AIM");
-        Control(x, y + 132f, "SHIFT", "SPRINT");
+        Control(x, y + 132f, "SHIFT", "DASH");
         Control(x, y + 176f, "HOLD C", "CROUCH");
         Control(x, y + 220f, "SHIFT + C", "SLIDE");
-        Control(right, y, "F / ALT", "DASH");
+        Control(right, y, "SHIFT", "HOLD TO SPRINT");
         Control(right, y + 44f, "SPACE", "JUMP");
         Control(right, y + 88f, "R", "RELOAD");
-        Control(right, y + 132f, "V", "SWITCH FIRE MODE");
-        Control(right, y + 176f, "ESC", "PAUSE / BACK");
+        Control(right, y + 132f, "ESC", "PAUSE / BACK");
         if (MenuButton(new Rect(x, dock.yMax - 72f, 270f, 43f), "BACK TO PAUSE", "ESC"))
             pauseShowControls = false;
     }
@@ -845,12 +832,12 @@ public sealed partial class ThirdPersonGame
     void DrawResult(float w, float h)
     {
         bool won = phase == Phase.Win;
-        var dock = new Rect(w * .5f - 231f, h * .5f - 176f, 462f, 352f);
-        MenuSurface(dock, won ? "SECTOR CLEARED" : "OPERATOR DOWN", won ? Mint : Crimson);
+        var dock = new Rect(w * .5f - 236f, h * .5f - 168f, 472f, 336f);
+        MenuSurface(dock, won ? "SECTOR CLEARED" : "OPERATOR DOWN", won ? MenuYellow : Crimson);
         int seconds = Mathf.FloorToInt(roundTime);
         int neutralized = opponentSpawns.Length - bots.Count;
         string accuracy = firedRounds > 0 ? Mathf.RoundToInt(100f * landedRounds / firedRounds) + "%" : "—";
-        float x = dock.x + 26f, y = dock.y + 114f;
+        float x = dock.x + 28f, y = dock.y + 96f;
         ResultValue(x, y, "ELIMINATED", neutralized.ToString("00"));
         ResultValue(x + 135f, y, "ACCURACY", accuracy);
         ResultValue(x + 271f, y, "TIME", $"{seconds / 60:00}:{seconds % 60:00}");
@@ -864,33 +851,33 @@ public sealed partial class ThirdPersonGame
             SetPhase(Phase.Title);
     }
 
+    static readonly Color MenuYellow = new Color32(255, 204, 48, 255);
+
     void MenuSurface(Rect rect, string title, Color accent)
     {
-        Plate(rect, Panel, -.085f);
-        var band = new Rect(rect.x + 16f, rect.y + 17f, rect.width - 32f, 75f);
-        Plate(band, accent, -.19f);
-        Type(new Rect(band.x + 20f, band.y + 1f, band.width - 36f, band.height - 2f),
-            title, 54, PanelDark, true);
-        if (Event.current.type != EventType.Repaint) return;
-        for (int i = 0; i < 3; i++)
-        {
-            float x = band.xMax - 19f - i * 9f;
-            Stroke(new Vector2(x, band.yMax - 18f), new Vector2(x + 4f, band.yMax - 36f),
-                3f, Tint(PanelDark, .42f));
-        }
+        FillRounded(rect, new Color(.035f, .04f, .05f, .94f), 6f);
+        Fill(new Rect(rect.x, rect.y, rect.width, 3f), accent);
+        Fill(new Rect(rect.x, rect.y, 16f, 2f), accent);
+        Fill(new Rect(rect.x, rect.y, 2f, 16f), accent);
+        Fill(new Rect(rect.xMax - 16f, rect.y, 16f, 2f), accent);
+        Fill(new Rect(rect.xMax - 2f, rect.y, 2f, 16f), accent);
+        Type(new Rect(rect.x + 22f, rect.y + 14f, rect.width - 44f, 40f),
+            title, 28, Ivory, true, TextAnchor.MiddleLeft, true, -.08f, 1.1f);
+        Fill(new Rect(rect.x + 22f, rect.y + 60f, rect.width - 44f, 1f), new Color(1f, 1f, 1f, .14f));
     }
 
     void Control(float x, float y, string key, string label)
     {
-        KeyChip(new Rect(x, y, 91f, 30f), key, Lime);
-        Type(new Rect(x + 108f, y, 185f, 30f), label, 18, Ivory, true);
-        Fill(new Rect(x, y + 35f, 284f, 1f), Slate);
+        float pillW = Mathf.Clamp(26f + key.Length * 8.2f, 42f, 112f);
+        DrawKeyPill(new Vector2(x + pillW * .5f, y + 15f), pillW, key);
+        Type(new Rect(x + 124f, y, 180f, 30f), label, 16, Ivory, true);
+        Fill(new Rect(x, y + 36f, 286f, 1f), new Color(1f, 1f, 1f, .08f));
     }
 
     void ResultValue(float x, float y, string label, string value)
     {
-        Type(new Rect(x, y, 120f, 18f), label, 13, Steel, true);
-        Type(new Rect(x, y + 16f, 124f, 42f), value, 32, Ivory, true);
+        Type(new Rect(x, y, 130f, 16f), label, 12, Steel, true);
+        Type(new Rect(x, y + 14f, 130f, 40f), value, 30, Ivory, true, TextAnchor.MiddleLeft, true, -.1f, 1.2f);
     }
 
     void Setting(Rect rect, string label, ref float value, float min, float max)
@@ -902,8 +889,10 @@ public sealed partial class ThirdPersonGame
         var track = new Rect(rect.x + 2f, rect.y + 30f, rect.width - 4f, 8f);
         if (Event.current.type == EventType.Repaint)
         {
-            SlantedMeter(track, fraction, 0f, Mint);
-            FillRounded(new Rect(track.x + fraction * track.width - 6f, track.y - 3f, 12f, 14f), Ivory, 3f);
+            FillRounded(track, new Color(0f, 0f, 0f, .72f), 3f);
+            if (fraction > .01f)
+                FillRounded(new Rect(track.x, track.y, Mathf.Max(8f, track.width * fraction), track.height), MenuYellow, 3f);
+            FillRounded(new Rect(track.x + fraction * track.width - 5f, track.y - 3f, 10f, 14f), Ivory, 3f);
         }
         // Keep native drag capture while drawing the track and knob in the menu palette.
         var hit = new Rect(track.x - 5f, track.y - 6f, track.width + 10f, 20f);
@@ -914,18 +903,12 @@ public sealed partial class ThirdPersonGame
     {
         bool hover = rect.Contains(Event.current.mousePosition);
         bool active = primary || hover;
-        Plate(rect, active ? Lime : Slate, -.2f);
-        Color ink = active ? PanelDark : Ivory;
-        Type(new Rect(rect.x + 17f, rect.y, rect.width - 80f, rect.height),
-            text, primary ? 26 : 20, ink, true);
+        FillRounded(rect, new Color(.07f, .08f, .1f, .96f), 5f);
+        Fill(new Rect(rect.x, rect.y, 3f, rect.height), active ? MenuYellow : new Color(1f, 1f, 1f, .2f));
+        Type(new Rect(rect.x + 16f, rect.y, rect.width - 86f, rect.height),
+            text, primary ? 20 : 16, active ? MenuYellow : Ivory, true);
         if (key != null)
-            KeyChip(new Rect(rect.xMax - 68f, rect.center.y - 10f, 51f, 20f), key, Ivory);
-        else if (Event.current.type == EventType.Repaint)
-        {
-            float x = rect.xMax - 22f, y = rect.center.y;
-            Stroke(new Vector2(x - 6f, y - 6f), new Vector2(x, y), 2.1f, ink);
-            Stroke(new Vector2(x, y), new Vector2(x - 6f, y + 6f), 2.1f, ink);
-        }
+            DrawKeyPill(new Vector2(rect.xMax - 36f, rect.center.y), 52f, key);
         return GUI.Button(rect, GUIContent.none, GUIStyle.none);
     }
 

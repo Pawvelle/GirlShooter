@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Original combat-cluster icons. Recreates the layout language of the reference
+HUD with new geometry; it does not sample or crop the reference screenshots.
+"""
+import math
+import os
+import numpy as np
+from PIL import Image
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "Assets", "Resources", "HarborHud")
+SRC = 1024
+DST = 256
+
+
+def grid(n):
+    y, x = np.mgrid[0:n, 0:n]
+    return x.astype(np.float32) + 0.5, y.astype(np.float32) + 0.5
+
+
+def cov(dist):
+    return np.clip(0.5 - dist, 0, 1).astype(np.float32)
+
+
+def over(dst, src_rgb, alpha):
+    a = np.clip(alpha, 0, 1).astype(np.float32)
+    dst_a = dst[..., 3]
+    out_a = a + dst_a * (1.0 - a)
+    safe = np.maximum(out_a, 1e-4)
+    prem = src_rgb * a[..., None] + dst[..., :3] * (dst_a * (1.0 - a))[..., None]
+    dst[..., :3] = prem / safe[..., None]
+    dst[..., 3] = out_a
+
+
+def lerp(a, b, t):
+    t = np.clip(t, 0, 1)[..., None]
+    return a * (1 - t) + b * t
+
+
+def stroke_discs(n, points, radius):
+    """Union of discs along a polyline. points: (N,2) in pixel space."""
+    x, y = grid(n)
+    dist = np.full((n, n), 1e6, np.float32)
+    pts = np.asarray(points, np.float32)
+    for i in range(len(pts) - 1):
+        p, q = pts[i], pts[i + 1]
+        d = q - p
+        L = float(np.hypot(d[0], d[1])) + 1e-6
+        t = ((x - p[0]) * d[0] + (y - p[1]) * d[1]) / (L * L)
+        t = np.clip(t, 0, 1)
+        px = p[0] + d[0] * t
+        py = p[1] + d[1] * t
+        dist = np.minimum(dist, np.hypot(x - px, y - py))
+    # round caps are included because t hits the endpoints
+    return dist - radius
+
+
+def bezier(p0, p1, p2, p3, steps=48):
+    t = np.linspace(0, 1, steps, dtype=np.float32)[:, None]
+    return ((1 - t) ** 3) * p0 + 3 * ((1 - t) ** 2) * t * p1 + 3 * (1 - t) * (t ** 2) * p2 + (t ** 3) * p3
+
+
+def poly_dist(x, y, verts):
+    """Signed distance to a closed polygon. Negative inside."""
+    dist = np.full(x.shape, 1e6, np.float32)
+    inside = np.zeros(x.shape, np.bool_)
+    n = len(verts)
+    for i in range(n):
+        x1, y1 = verts[i]
+        x2, y2 = verts[(i + 1) % n]
+        dx, dy = x2 - x1, y2 - y1
+        L2 = dx * dx + dy * dy + 1e-6
+        t = np.clip(((x - x1) * dx + (y - y1) * dy) / L2, 0, 1)
+        dist = np.minimum(dist, np.hypot(x - (x1 + dx * t), y - (y1 + dy * t)))
+        cross = ((y1 > y) != (y2 > y)) & ((x - x1) < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12))
+        inside ^= cross
+    return np.where(inside, -dist, dist)
+
+
+def diamond_dist(x, y, cx, cy, r):
+    return (np.abs(x - cx) + np.abs(y - cy)) - r
+
+
+def base_disc(n, gold=False):
+    x, y = grid(n)
+    c = (n - 1) / 2
+    r = np.hypot(x - c, y - c)
+    outer = n * 0.490
+    inner = n * 0.318
+    img = np.zeros((n, n, 4), np.float32)
+    # soft contact shadow
+    shadow = cov(r - (outer + n * 0.03))
+    over(img, np.array([0, 0, 0], np.float32), shadow * 0.45)
+    body = cov(r - outer)
+    if gold:
+        # black outer lip, gold molded ring, black core
+        lip = cov(r - outer) * (1 - cov(r - (outer - n * 0.018)))
+        ring_in = outer - n * 0.145
+        ring = cov(r - (outer - n * 0.012)) * (1 - cov(r - ring_in))
+        core = cov(r - (ring_in - n * 0.01))
+        light = np.clip(0.55 - (y - c) / outer, 0, 1)
+        gold_hi = np.array([232, 176, 28], np.float32)
+        gold_lo = np.array([150, 86, 8], np.float32)
+        ring_rgb = lerp(gold_lo, gold_hi, light)
+        over(img, np.array([8, 8, 10], np.float32), body)
+        over(img, ring_rgb, ring * body)
+        # inner edge shade so the ring looks thick
+        edge = np.clip(1 - np.abs(r - ring_in) / (n * 0.012), 0, 1) * core
+        over(img, np.array([0, 0, 0], np.float32), edge * 0.55)
+        over(img, np.array([6, 6, 8], np.float32), core)
+        over(img, np.array([0, 0, 0], np.float32), lip * 0.85)
+    else:
+        lip = np.array([6, 7, 9], np.float32)
+        bevel = np.clip(0.42 - (y - c) / outer, 0, 1)
+        bezel_rgb = lerp(np.array([2, 2, 3], np.float32), np.array([36, 40, 46], np.float32), bevel * bevel)
+        disc_rgb = lerp(np.array([5, 6, 8], np.float32), np.array([14, 15, 18], np.float32),
+                        np.clip(0.4 - (y - c) / inner, 0, 1))
+        over(img, bezel_rgb, body)
+        over(img, lip, (cov(r - outer) * (1 - cov(r - (outer - n * 0.012)))) * 0.9)
+        core = cov(r - inner)
+        over(img, disc_rgb, core)
+        # inner shadow under the bezel lip
+        lip_shadow = np.clip((inner + n * 0.02 - r) / (n * 0.02), 0, 1) * core * (1 - cov(r - (inner - n * 0.02)))
+        over(img, np.array([0, 0, 0], np.float32), lip_shadow * 0.55)
+    rim = cov(np.abs(r - (outer - n * 0.028)) - n * 0.007)
+    rim *= np.clip(0.25 - (y - c) / outer, 0, 1)
+    over(img, np.array([236, 228, 210], np.float32), rim * body * (0.12 if not gold else 0.22))
+    img[..., 3] = np.maximum(img[..., 3], body)
+    return img
+
+
+def paint_attack():
+    n = SRC
+    img = base_disc(n)
+    x, y = grid(n)
+    c = (n - 1) / 2
+    white = np.array([246, 248, 250], np.float32)
+    r = np.hypot(x - c, y - c)
+    # Three separated slash-arcs plus a hub, so the mark stays a strike and not a wheel.
+    hub = cov(r - n * 0.026)
+    slashes = np.zeros((n, n), np.float32)
+    for a0, sweep, rad, width in (
+        (0.15, 2.05, 0.235, 0.026),
+        (2.55, 1.7, 0.155, 0.024),
+        (4.35, 1.25, 0.078, 0.020),
+    ):
+        ang = np.linspace(a0, a0 + sweep, 48)
+        pts = np.stack([c + np.cos(ang) * n * rad, c + np.sin(ang) * n * rad], axis=1)
+        slashes = np.maximum(slashes, cov(stroke_discs(n, pts, n * width)))
+    icon = np.clip(hub + slashes, 0, 1)
+    over(img, white, icon * cov(r - n * 0.305))
+    return img
+
+
+def paint_dash():
+    n = SRC
+    img = base_disc(n)
+    x, y = grid(n)
+    c = (n - 1) / 2
+    white = np.array([244, 246, 248], np.float32)
+    # three stacked upward chevrons, rank-insignia weight
+    span = n * 0.210
+    drop = n * 0.078
+    thick = n * 0.034
+    gap = n * 0.108
+    icon = np.zeros((n, n), np.float32)
+    for i in range(3):
+        tip_y = c - gap + i * gap
+        tip = np.array([c, tip_y])
+        left = np.array([c - span, tip_y + drop])
+        right = np.array([c + span, tip_y + drop])
+        icon = np.maximum(icon, cov(stroke_discs(n, [left, tip, right], thick)))
+    r = np.hypot(x - c, y - c)
+    over(img, white, icon * cov(r - n * 0.300))
+    return img
+
+
+def paint_skill():
+    n = SRC
+    img = base_disc(n)
+    x, y = grid(n)
+    c = (n - 1) / 2
+    outer, inner = n * 0.325, n * 0.132
+    verts = []
+    for i in range(8):
+        ang = -math.pi / 2 + i * math.pi / 4
+        rad = outer if i % 2 == 0 else inner
+        verts.append((c + math.cos(ang) * rad, c + math.sin(ang) * rad))
+    star = cov(poly_dist(x, y, verts))
+    # Magenta at the lower left, cyan at the upper right, purple through the middle.
+    t = np.clip((x - c) / (n * 0.42) * 0.62 + (c - y) / (n * 0.42) * 0.38 + 0.5, 0, 1)
+    magenta = np.array([255, 45, 156], np.float32)
+    violet = np.array([124, 48, 255], np.float32)
+    cyan = np.array([40, 220, 255], np.float32)
+    rgb = np.where(t[..., None] < 0.48,
+                    lerp(magenta, violet, t / 0.48),
+                    lerp(violet, cyan, (t - 0.48) / 0.52))
+    over(img, rgb, star)
+    dia = cov(diamond_dist(x, y, c, c, n * 0.058))
+    over(img, np.array([255, 255, 255], np.float32), dia)
+    return img
+
+
+def paint_switch():
+    n = SRC
+    img = base_disc(n, gold=True)
+    c = (n - 1) / 2
+    s = n * 0.46
+    # Two facing hooks: the upper runs across the top and turns down on the right,
+    # the lower is its point reflection. A gap stays open through the middle.
+    upper = np.array([
+        [c - s * 0.22, c - s * 0.02],
+        [c - s * 0.42, c - s * 0.18],
+        [c - s * 0.42, c - s * 0.42],
+        [c + s * 0.18, c - s * 0.42],
+        [c + s * 0.42, c - s * 0.22],
+        [c + s * 0.42, c + s * 0.02],
+    ], np.float32)
+    pts2 = (2 * c) - upper[::-1]
+    thick = n * 0.055
+    x, y = grid(n)
+    r = np.hypot(x - c, y - c)
+    gold = np.array([214, 150, 18], np.float32)
+    icon = np.maximum(cov(stroke_discs(n, upper, thick)), cov(stroke_discs(n, pts2, thick)))
+    over(img, gold, icon * cov(r - n * 0.30))
+    return img
+
+
+def paint_ult():
+    n = SRC
+    img = base_disc(n)
+    x, y = grid(n)
+    c = (n - 1) / 2
+    # two fat commas chasing each other, muted steel, with a star in the eye
+    ink = np.array([176, 182, 190], np.float32)
+    icon = np.zeros((n, n), np.float32)
+    for i in range(2):
+        samples = []
+        radii = []
+        for t in np.linspace(0, 1, 72):
+            ang = i * math.pi + 0.15 + t * 1.35 * math.pi
+            rad = n * (0.05 + 0.22 * (t ** 0.85))
+            samples.append([c + math.cos(ang) * rad, c + math.sin(ang) * rad])
+            radii.append(n * (0.018 + 0.055 * math.sin(t * math.pi) ** 0.6))
+        # variable width: stamp per sample (stroke_discs is constant width)
+        pts = np.array(samples, np.float32)
+        # approximate variable width by two passes
+        icon = np.maximum(icon, cov(stroke_discs(n, pts, n * 0.028)))
+        # thicken the outer half
+        icon = np.maximum(icon, cov(stroke_discs(n, pts[len(pts) // 3:], n * 0.048)))
+    r = np.hypot(x - c, y - c)
+    over(img, ink, icon * (1 - cov(r - n * 0.055)) * cov(r - n * 0.300))
+    # punch a clean eye so the star sits in a hole
+    eye = cov(r - n * 0.07)
+    img[..., :3] = np.where(eye[..., None] > 0.5,
+                            lerp(img[..., :3], np.array([16, 17, 20], np.float32), eye) ,
+                            img[..., :3])
+    outer, inner = n * 0.070, n * 0.026
+    verts = []
+    for i in range(8):
+        ang = -math.pi / 2 + i * math.pi / 4
+        rad = outer if i % 2 == 0 else inner
+        verts.append((c + math.cos(ang) * rad, c + math.sin(ang) * rad))
+    over(img, np.array([236, 240, 244], np.float32), cov(poly_dist(x, y, verts)))
+    return img
+
+
+def paint_mouse():
+    n = 256
+    img = np.zeros((n, n, 4), np.float32)
+    x, y = grid(n)
+    cx, cy = n * 0.50, n * 0.56
+    # Rounded mouse body: wider shoulder, narrower base.
+    rx, ry = n * 0.34, n * 0.40
+    e = np.hypot((x - cx) / rx, (y - cy) / ry)
+    body = cov((e - 1.0) * n * 0.28)
+    gold = np.array([255, 208, 40], np.float32)
+    over(img, gold, body)
+    # Mark the left button so the glyph reads as left-click, then cut the seam.
+    left = body * cov(x - (cx - n * 0.02)) * cov(y - (cy + n * 0.06))
+    over(img, np.array([255, 246, 196], np.float32), left * 0.9)
+    seam = cov(np.abs(x - cx) - n * 0.04) * cov(y - (cy + n * 0.08)) * body
+    over(img, np.array([16, 14, 10], np.float32), seam)
+    return img
+
+
+def down(img):
+    rgba = np.empty_like(img, np.uint8)
+    rgba[..., :3] = np.clip(np.rint(img[..., :3]), 0, 255)
+    rgba[..., 3] = np.clip(np.rint(img[..., 3] * 255.0), 0, 255)
+    im = Image.fromarray(rgba, "RGBA")
+    im = im.resize((DST, DST), Image.Resampling.LANCZOS)
+    return im
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    buttons = {
+        "ClusterAttack": paint_attack(),
+        "ClusterDash": paint_dash(),
+        "ClusterSkill": paint_skill(),
+        "ClusterSwitch": paint_switch(),
+        "ClusterUlt": paint_ult(),
+    }
+    mouse = down(paint_mouse())
+    mouse.save(os.path.join(OUT, "ClusterMouse.png"))
+    sheet_buttons = []
+    for name, img in buttons.items():
+        im = down(img)
+        im.save(os.path.join(OUT, name + ".png"))
+        sheet_buttons.append(im)
+    # contact sheet on concrete
+    pad = 28
+    d = 180
+    w = pad + 5 * (d + pad)
+    h = pad + d + 70 + pad
+    sheet = Image.new("RGBA", (w, h), (120, 128, 132, 255))
+    for i, im in enumerate(sheet_buttons):
+        big = im.resize((d, d), Image.Resampling.LANCZOS)
+        sheet.alpha_composite(big, (pad + i * (d + pad), pad))
+    sheet.alpha_composite(mouse.resize((48, 48), Image.Resampling.LANCZOS), (pad, pad + d + 12))
+    preview = os.path.join("/tmp", "cluster_sheet.png")
+    sheet.convert("RGB").save(preview)
+    print(preview)
+
+
+if __name__ == "__main__":
+    main()
