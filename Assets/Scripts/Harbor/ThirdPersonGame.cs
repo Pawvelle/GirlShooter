@@ -420,7 +420,8 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
     void GetInput(float dt)
     {
         moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-        sprintHeld = Input.GetKey(KeyCode.LeftShift);
+        bool shiftDown = Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
+        sprintHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         aim = Input.GetMouseButton(1);
         ReadFireInput(Input.GetMouseButton(0), Input.GetMouseButtonDown(0), Input.GetKeyDown(KeyCode.V));
 
@@ -455,7 +456,7 @@ public sealed partial class ThirdPersonGame : MonoBehaviour
         }
 
         dashCharges = Mathf.Min(MaxDashCharges, dashCharges + dt / DashRechargeDuration);
-        if ((Input.GetKeyDown(KeyCode.LeftAlt) || Input.GetKeyDown(KeyCode.F)) && dashLeft <= 0f && dashCharges >= 1f)
+        if (shiftDown && dashLeft <= 0f && dashCharges >= 1f)
         {
             dashCharges -= 1f;
             dashLeft = DashDuration;

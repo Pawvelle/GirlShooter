@@ -364,8 +364,7 @@ public sealed partial class ThirdPersonGame
             TextAnchor.MiddleLeft, true, -.18f, 1.25f);
     }
 
-    // Bottom-right cluster follows the ZZZ slots, bound to the live inputs:
-    // attack (LMB), dash (F), slide (C), jump (Space), reload (R).
+    // Bottom-right cluster: attack (LMB), dash (Shift), an inert skill slot, jump (Space), reload (R).
     void DrawSkillCluster(float right, float bottom)
     {
         const float diameter = 60f;
@@ -389,11 +388,11 @@ public sealed partial class ThirdPersonGame
         float dashLeftTime = dashCharges >= 1f ? -1f : (1f - Mathf.Clamp01(dashCharges)) * DashRechargeDuration;
         DrawZzzButton(dodge, diameter, ActionGlyph.Dash, ZzzFace, Ivory, dashLeftTime, DashRechargeDuration, DrawDodgeIcon);
         DrawDashPips(dodge, diameter);
-        DrawKeyBadge(dodge + new Vector2(diameter * .28f, diameter * .32f), "F");
+        Type(new Rect(dodge.x - 30f, dodge.y + diameter * .5f + 2f, 60f, 16f), "Shift",
+            12, Ivory, true, TextAnchor.MiddleCenter, true, -.04f, 1.1f);
 
-        float skillLeft = slideLeft > 0f ? -1f : slideCooldown;
-        DrawZzzButton(skill, diameter, ActionGlyph.Stance, ZzzSkill, Ivory, skillLeft, SlideCooldown, DrawSkillIcon);
-        DrawKeyBadge(skill + new Vector2(diameter * .28f, diameter * .32f), "C");
+        DrawZzzButton(skill, diameter, ActionGlyph.Skill, Color.Lerp(ZzzFace, ZzzSkill, .28f),
+            new Color(1f, 1f, 1f, .34f), -1f, 1f, DrawSkillIcon);
 
         DrawZzzButton(jump, diameter, ActionGlyph.Jump, ZzzGold, new Color32(28, 18, 8, 255), -1f, 1f, DrawJumpIcon);
         Type(new Rect(jump.x - 30f, jump.y + diameter * .5f + 2f, 60f, 16f), "Space",
@@ -483,7 +482,7 @@ public sealed partial class ThirdPersonGame
     void DrawDashPips(Vector2 center, float diameter)
     {
         float x = center.x - 17f;
-        float y = center.y + diameter * .5f - 2f;
+        float y = center.y + diameter * .28f;
         for (int i = 0; i < MaxDashCharges; i++)
         {
             float fill = Mathf.Clamp01(dashCharges - i);
@@ -492,12 +491,6 @@ public sealed partial class ThirdPersonGame
                 new Color(0f, 0f, 0f, .7f), 4f);
             FillRounded(dot, Color.Lerp(new Color(1f, 1f, 1f, .35f), ZzzGold, fill), 3f);
         }
-    }
-
-    void DrawKeyBadge(Vector2 at, string key)
-    {
-        Type(new Rect(at.x - 11f, at.y - 8f, 22f, 16f), key,
-            13, Ivory, true, TextAnchor.MiddleCenter, true, 0f, 1.25f);
     }
 
     static Rect Disc(Vector2 center, float diameter) =>
@@ -859,10 +852,10 @@ public sealed partial class ThirdPersonGame
         Control(x, y, "WASD", "MOVE");
         Control(x, y + 44f, "LMB", "FIRE");
         Control(x, y + 88f, "RMB", "SHOULDER AIM");
-        Control(x, y + 132f, "SHIFT", "SPRINT");
+        Control(x, y + 132f, "SHIFT", "DASH");
         Control(x, y + 176f, "HOLD C", "CROUCH");
         Control(x, y + 220f, "SHIFT + C", "SLIDE");
-        Control(right, y, "F / ALT", "DASH");
+        Control(right, y, "SHIFT", "HOLD TO SPRINT");
         Control(right, y + 44f, "SPACE", "JUMP");
         Control(right, y + 88f, "R", "RELOAD");
         Control(right, y + 132f, "V", "SWITCH FIRE MODE");
