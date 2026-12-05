@@ -188,14 +188,13 @@ public sealed partial class ThirdPersonGame
     static readonly Color ZzzHp = new Color32(198, 255, 52, 255);
     static readonly Color ZzzHpLow = new Color32(255, 72, 92, 255);
     static readonly Color ZzzFace = new Color32(16, 18, 22, 255);
-    static readonly Color ZzzRing = new Color32(236, 240, 246, 255);
-    static readonly Color ZzzSkill = new Color32(186, 72, 242, 255);
-    static readonly Color ZzzGold = new Color32(255, 196, 46, 255);
     static readonly Color ZzzChain = new Color32(72, 198, 255, 255);
     static readonly Color ZzzMax = new Color32(255, 146, 40, 255);
     static readonly Color ZzzCrit = new Color32(64, 214, 255, 255);
 
     Texture2D plateFinish, meterFinish, healthyFinish;
+    Texture2D clusterAttack, clusterDash, clusterSkill, clusterSwitch, clusterUlt, clusterMouse;
+    bool clusterArtReady;
     float shotSeenAt = -10f, comboSeenAt = -10f;
     int displayedRounds, displayedCombo;
     readonly float[] actionPress = new float[(int)ActionGlyph.Switch + 1];
@@ -364,195 +363,98 @@ public sealed partial class ThirdPersonGame
             TextAnchor.MiddleLeft, true, -.18f, 1.25f);
     }
 
-    // Bottom-right cluster: attack (LMB), dash (Shift), an inert skill slot, jump (Space), reload (R).
+    // Bottom-right cluster: attack (LMB), dash (Shift), inert skill, jump (Space), reload (R).
     void DrawSkillCluster(float right, float bottom)
     {
-        const float diameter = 60f;
-        const float step = 72f;
-        float y = bottom - 70f;
-        float anchor = right - 36f;
-        var jump = new Vector2(anchor, y);
-        var skill = new Vector2(anchor - step, y + 1f);
-        var dodge = new Vector2(anchor - step * 2f, y + 2f);
-        var attack = new Vector2(anchor - step * 3f, y + 3f);
-        var ultimate = new Vector2(anchor + 2f, y - 88f);
+        EnsureClusterArt();
+        const float d = 50f;
+        const float step = 58f;
+        float y = bottom - 52f;
+        float goldX = right - 30f;
+        var jump = new Vector2(goldX, y);
+        var skill = new Vector2(goldX - step, y);
+        var dodge = new Vector2(goldX - step * 2f, y);
+        var attack = new Vector2(goldX - step * 3f, y);
+        var ult = new Vector2(goldX, y - 76f);
 
-        DrawMagazine(attack.x - 34f, y);
-        DrawZzzButton(attack, diameter, ActionGlyph.Fire, ZzzFace,
-            player.Reloading ? new Color(1f, 1f, 1f, .38f) : Ivory, -1f, 1f, DrawAttackIcon);
-        DrawMouseHint(new Vector2(attack.x, attack.y + diameter * .46f));
-        float shot = Mathf.Clamp01(1f - (Time.unscaledTime - shotSeenAt) * 10f);
-        if (shot > 0f)
-            Arc(attack, diameter * .5f + 3f, -108f, -108f + 76f * shot, 2.3f, Tint(Ivory, shot));
+        DrawMagazine(attack.x - 32f, y);
 
-        float dashLeftTime = dashCharges >= 1f ? -1f : (1f - Mathf.Clamp01(dashCharges)) * DashRechargeDuration;
-        DrawZzzButton(dodge, diameter, ActionGlyph.Dash, ZzzFace, Ivory, dashLeftTime, DashRechargeDuration, DrawDodgeIcon);
-        DrawDashPips(dodge, diameter);
-        Type(new Rect(dodge.x - 30f, dodge.y + diameter * .5f + 2f, 60f, 16f), "Shift",
-            12, Ivory, true, TextAnchor.MiddleCenter, true, -.04f, 1.1f);
+        float firePress = actionPress[(int)ActionGlyph.Fire];
+        Color fireTint = player.Reloading ? new Color(.72f, .72f, .72f, 1f) : Color.white;
+        DrawClusterSprite(attack, d, clusterAttack, firePress, fireTint);
+        DrawMousePill(new Vector2(attack.x, attack.y + d * .5f + 12f));
 
-        DrawZzzButton(skill, diameter, ActionGlyph.Skill, Color.Lerp(ZzzFace, ZzzSkill, .28f),
-            new Color(1f, 1f, 1f, .34f), -1f, 1f, DrawSkillIcon);
-
-        DrawZzzButton(jump, diameter, ActionGlyph.Jump, ZzzGold, new Color32(28, 18, 8, 255), -1f, 1f, DrawJumpIcon);
-        Type(new Rect(jump.x - 30f, jump.y + diameter * .5f + 2f, 60f, 16f), "Space",
-            13, Ivory, true, TextAnchor.MiddleCenter, true, -.04f, 1.15f);
-
-        DrawUltimate(ultimate);
-    }
-
-    void DrawMagazine(float rightEdge, float y)
-    {
-        float pop = Mathf.Clamp01(1f - (Time.unscaledTime - shotSeenAt) * 12f);
-        bool low = player.Ammo <= 5;
-        Color ink = Color.Lerp(low ? Amber : Ivory, Amber, pop * (low ? .3f : .65f));
-        if (player.Reloading) ink = Color.Lerp(ink, Steel, .4f);
-        Type(new Rect(rightEdge - 96f, y - 36f, 92f, 44f), player.Ammo.ToString("00"),
-            34, ink, true, TextAnchor.MiddleRight, true, -.16f, 1.6f);
-        Type(new Rect(rightEdge - 96f, y + 14f, 92f, 16f), "/" + player.Reserve,
-            14, Steel, true, TextAnchor.MiddleRight, false, -.1f);
-        var pip = new Rect(rightEdge - 90f, y - 16f, 7f, 7f);
-        FillRounded(pip, Mint, 2f);
-        if (!automatic)
-            FillRounded(new Rect(pip.x + 1.7f, pip.y + 1.7f, pip.width - 3.4f, pip.height - 3.4f), ZzzFace, 1f);
-    }
-
-    void DrawZzzButton(Vector2 center, float diameter, ActionGlyph glyph, Color face, Color icon,
-        float cooldownSeconds, float cooldownDuration, System.Action<Vector2, float, Color> mark)
-    {
-        float press = actionPress[(int)glyph];
-        bool cooling = cooldownSeconds > 0.05f;
-        float size = diameter * (1f - .055f * press);
-        FillRounded(Disc(center + new Vector2(1f, 3.5f), size), new Color(0f, 0f, 0f, .42f), size * .5f);
-
-        Color ring = cooling ? new Color32(120, 124, 132, 255) : ZzzRing;
-        if (!cooling && glyph == ActionGlyph.Fire && aim)
-            ring = Color.Lerp(ZzzRing, Cyan, .72f);
-        FillRounded(Disc(center, size), ring, size * .5f);
-
-        const float inset = 2.5f;
-        float body = size - inset * 2f;
-        Color fill = cooling ? Color.Lerp(face, ZzzFace, .8f) : Color.Lerp(face, Ivory, press * .3f);
-        FillRounded(Disc(center, body), fill, body * .5f);
-
-        if (cooling && cooldownSeconds >= .35f)
-            Type(Disc(center, 48f), Mathf.Max(1, Mathf.CeilToInt(cooldownSeconds)).ToString(),
-                20, Ivory, true, TextAnchor.MiddleCenter, true, -.06f, 1.35f);
-        else
-            mark(center, size * .3f, cooling ? new Color(icon.r, icon.g, icon.b, icon.a * .4f) : icon);
-
-        if (cooling && cooldownDuration > 0.01f)
+        float dashPress = actionPress[(int)ActionGlyph.Dash];
+        bool dashLocked = dashCharges < 1f;
+        DrawClusterSprite(dodge, d, clusterDash, dashPress, dashLocked ? new Color(.5f, .5f, .5f, 1f) : Color.white);
+        if (dashLocked)
         {
-            float u = 1f - Mathf.Clamp01(cooldownSeconds / cooldownDuration);
-            float radius = size * .5f + 2.6f;
-            Color sweep = glyph == ActionGlyph.Stance ? new Color32(236, 196, 255, 255) : ZzzGold;
-            Arc(center, radius, -90f, 270f, 2.2f, new Color(1f, 1f, 1f, .16f));
-            if (u > 0.02f)
-                Arc(center, radius, -90f, -90f + u * 360f, 2.8f, sweep);
+            float remain = (1f - Mathf.Clamp01(dashCharges)) * DashRechargeDuration;
+            Type(Disc(dodge, 36f), Mathf.Max(1, Mathf.CeilToInt(remain)).ToString(),
+                16, Ivory, true, TextAnchor.MiddleCenter, true, 0f, 1.2f);
         }
+        DrawKeyPill(new Vector2(dodge.x, dodge.y + d * .5f + 12f), 46f, "Shift");
+
+        DrawClusterSprite(skill, d, clusterSkill, 0f, Color.white);
+
+        float jumpPress = actionPress[(int)ActionGlyph.Jump];
+        DrawClusterSprite(jump, d, clusterSwitch, jumpPress, Color.white);
+        DrawKeyPill(new Vector2(jump.x, jump.y + d * .5f + 12f), 52f, "Space");
+
+        float reloadPress = actionPress[(int)ActionGlyph.Reload];
+        DrawClusterSprite(ult, d, clusterUlt, reloadPress, Color.white);
+        DrawKeyPill(new Vector2(ult.x, (ult.y + jump.y) * .5f), 20f, "R");
     }
 
-    void DrawUltimate(Vector2 center)
+    void EnsureClusterArt()
     {
-        const float diameter = 74f;
-        float press = actionPress[(int)ActionGlyph.Reload];
-        float mag = Mathf.Clamp01(player.Ammo / (float)Mathf.Max(1, HarborFighter.Capacity));
-        bool ready = !player.Reloading && mag >= .999f;
-        if (ready)
-            FillRounded(Disc(center, diameter * 1.24f), new Color(ZzzGold.r, ZzzGold.g, ZzzGold.b, .16f), diameter * .62f);
-
-        float size = diameter * (1f - .05f * press);
-        FillRounded(Disc(center + new Vector2(1f, 3.5f), size), new Color(0f, 0f, 0f, .42f), size * .5f);
-        FillRounded(Disc(center, size), ready ? ZzzGold : ZzzRing, size * .5f);
-        float body = size - 5f;
-        FillRounded(Disc(center, body), Color.Lerp(ZzzFace, ZzzGold, ready ? .22f + press * .2f : press * .2f), body * .5f);
-        DrawReloadIcon(center, size * .26f, Ivory);
-
-        float radius = size * .5f + 3.4f;
-        Color arc = !player.Reloading && player.Ammo <= 5 ? Amber : ZzzGold;
-        Arc(center, radius, -90f, 270f, 3.5f, new Color(1f, 1f, 1f, .14f));
-        float u = player.Reloading ? player.ReloadProgress : mag;
-        if (u > 0.01f)
-            Arc(center, radius, -90f, -90f + u * 360f, 4f, arc);
-
-        Type(new Rect(center.x - 16f, center.y - size * .5f - 18f, 32f, 16f), "R",
-            14, Ivory, true, TextAnchor.MiddleCenter, true, 0f, 1.25f);
+        if (clusterArtReady) return;
+        clusterAttack = Resources.Load<Texture2D>("HarborHud/ClusterAttack");
+        clusterDash = Resources.Load<Texture2D>("HarborHud/ClusterDash");
+        clusterSkill = Resources.Load<Texture2D>("HarborHud/ClusterSkill");
+        clusterSwitch = Resources.Load<Texture2D>("HarborHud/ClusterSwitch");
+        clusterUlt = Resources.Load<Texture2D>("HarborHud/ClusterUlt");
+        clusterMouse = Resources.Load<Texture2D>("HarborHud/ClusterMouse");
+        clusterArtReady = true;
     }
 
-    void DrawDashPips(Vector2 center, float diameter)
+    void DrawClusterSprite(Vector2 center, float diameter, Texture2D tex, float press, Color tint)
     {
-        float x = center.x - 17f;
-        float y = center.y + diameter * .28f;
-        for (int i = 0; i < MaxDashCharges; i++)
+        float size = diameter * (1f - .04f * Mathf.Clamp01(press));
+        var rect = Disc(center, size);
+        if (tex == null)
         {
-            float fill = Mathf.Clamp01(dashCharges - i);
-            var dot = new Rect(x + i * 9f, y, 5.5f, 5.5f);
-            FillRounded(new Rect(dot.x - 1.2f, dot.y - 1.2f, dot.width + 2.4f, dot.height + 2.4f),
-                new Color(0f, 0f, 0f, .7f), 4f);
-            FillRounded(dot, Color.Lerp(new Color(1f, 1f, 1f, .35f), ZzzGold, fill), 3f);
+            FillRounded(rect, ZzzFace, size * .5f);
+            return;
         }
+        Color previous = GUI.color;
+        GUI.color = DisplayColor(tint);
+        GUI.DrawTexture(rect, tex, ScaleMode.ScaleToFit, true);
+        GUI.color = previous;
+    }
+
+    void DrawKeyPill(Vector2 center, float width, string text)
+    {
+        float height = 15f;
+        var rect = new Rect(center.x - width * .5f, center.y - height * .5f, width, height);
+        FillRounded(rect, new Color(0f, 0f, 0f, .94f), height * .48f);
+        Type(rect, text, 12, Color.white, true, TextAnchor.MiddleCenter);
+    }
+
+    void DrawMousePill(Vector2 center)
+    {
+        var pill = new Rect(center.x - 10f, center.y - 8f, 20f, 16f);
+        FillRounded(pill, new Color(0f, 0f, 0f, .94f), 8f);
+        if (clusterMouse == null) return;
+        var icon = new Rect(center.x - 5.5f, center.y - 6.5f, 11f, 13f);
+        Color previous = GUI.color;
+        GUI.color = DisplayColor(Color.white);
+        GUI.DrawTexture(icon, clusterMouse, ScaleMode.ScaleToFit, true);
+        GUI.color = previous;
     }
 
     static Rect Disc(Vector2 center, float diameter) =>
         new Rect(center.x - diameter * .5f, center.y - diameter * .5f, diameter, diameter);
-
-    void DrawAttackIcon(Vector2 c, float size, Color ink)
-    {
-        float t = Mathf.Max(2.1f, size * .2f);
-        Vector2 dir = new Vector2(.52f, .85f).normalized;
-        Vector2 n = new Vector2(-dir.y, dir.x);
-        for (int i = -1; i <= 1; i++)
-        {
-            Vector2 o = n * (i * size * .4f);
-            Stroke(c + o - dir * size * .9f, c + o + dir * size * .9f, t, ink);
-        }
-    }
-
-    void DrawDodgeIcon(Vector2 c, float size, Color ink)
-    {
-        float t = Mathf.Max(2.5f, size * .24f);
-        Vector2 tip = c + new Vector2(0f, -size * .78f);
-        Stroke(c + new Vector2(-size * .8f, size * .36f), tip, t, ink);
-        Stroke(tip, c + new Vector2(size * .8f, size * .36f), t, ink);
-    }
-
-    void DrawSkillIcon(Vector2 c, float size, Color ink)
-    {
-        Diamond(c, size * .7f, ink);
-        float s = size * .3f;
-        Fill(new Rect(c.x - s, c.y - s, s * 2f, s * 2f), ink);
-    }
-
-    void DrawJumpIcon(Vector2 c, float size, Color ink)
-    {
-        float t = Mathf.Max(2.3f, size * .22f);
-        Vector2 tip = c + new Vector2(0f, -size * .82f);
-        Stroke(c + new Vector2(0f, size * .7f), tip, t, ink);
-        Stroke(tip, tip + new Vector2(-size * .55f, size * .5f), t, ink);
-        Stroke(tip, tip + new Vector2(size * .55f, size * .5f), t, ink);
-    }
-
-    void DrawReloadIcon(Vector2 c, float size, Color ink)
-    {
-        float w = Mathf.Max(2.2f, size * .22f);
-        Arc(c, size * .8f, 35f, 250f, w, ink);
-        float a = 35f * Mathf.Deg2Rad;
-        Vector2 tip = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * size * .8f;
-        Vector2 back = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-        Vector2 side = new Vector2(-Mathf.Sin(a), Mathf.Cos(a));
-        Stroke(tip, tip + (-back + side) * size * .46f, w, ink);
-        Stroke(tip, tip + (-back - side) * size * .46f, w, ink);
-    }
-
-    void DrawMouseHint(Vector2 c)
-    {
-        var body = new Rect(c.x - 5.5f, c.y - 7.5f, 11f, 15f);
-        FillRounded(body, new Color(0f, 0f, 0f, .55f), 4.5f);
-        FillRounded(new Rect(body.x + 1f, body.y + 1f, body.width - 2f, body.height - 2f), Ivory, 4f);
-        Fill(new Rect(c.x - .7f, body.y + 2f, 1.4f, 6.5f), ZzzFace);
-        FillRounded(new Rect(body.x + 1.5f, body.y + 1.6f, 3.8f, 5f), ZzzFace, 1.2f);
-    }
-
 
     enum ActionGlyph { Fire, Aim, Dash, Stance, Jump, Reload, Skill, Switch }
 
