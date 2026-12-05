@@ -111,9 +111,9 @@ def base_disc(n, gold=False):
     else:
         lip = np.array([6, 7, 9], np.float32)
         bevel = np.clip(0.42 - (y - c) / outer, 0, 1)
-        bezel_rgb = lerp(np.array([8, 9, 11], np.float32), np.array([42, 46, 52], np.float32), bevel * 0.85)
-        disc_rgb = lerp(np.array([14, 15, 18], np.float32), np.array([28, 30, 34], np.float32),
-                        np.clip(0.65 - (y - c) / inner, 0, 1))
+        bezel_rgb = lerp(np.array([4, 5, 7], np.float32), np.array([58, 64, 72], np.float32), bevel * bevel)
+        disc_rgb = lerp(np.array([8, 9, 11], np.float32), np.array([22, 24, 28], np.float32),
+                        np.clip(0.55 - (y - c) / inner, 0, 1))
         over(img, bezel_rgb, body)
         over(img, lip, (cov(r - outer) * (1 - cov(r - (outer - n * 0.012)))) * 0.9)
         core = cov(r - inner)
@@ -121,6 +121,9 @@ def base_disc(n, gold=False):
         # inner shadow under the bezel lip
         lip_shadow = np.clip((inner + n * 0.02 - r) / (n * 0.02), 0, 1) * core * (1 - cov(r - (inner - n * 0.02)))
         over(img, np.array([0, 0, 0], np.float32), lip_shadow * 0.55)
+    rim = cov(np.abs(r - (outer - n * 0.028)) - n * 0.007)
+    rim *= np.clip(0.25 - (y - c) / outer, 0, 1)
+    over(img, np.array([255, 248, 230], np.float32), rim * body * (0.22 if not gold else 0.4))
     img[..., 3] = np.maximum(img[..., 3], body)
     return img
 

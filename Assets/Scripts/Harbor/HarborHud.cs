@@ -91,20 +91,20 @@ public sealed partial class ThirdPersonGame
     {
         var screen = new Rect(0f, 0f, w, h);
         Fill(screen, Color.black);
-        float fade = OpeningFade();
-        if (fade > 0.001f)
+        if (Event.current.type == EventType.Repaint)
         {
-            float cx = w * .5f, cy = h * .46f;
-            var accent = new Color32(255, 204, 48, 255);
-            Fill(new Rect(cx - 250f, cy - 4f, 78f, 3f), Tint(accent, fade));
-            Fill(new Rect(cx + 172f, cy - 4f, 78f, 3f), Tint(accent, fade));
-            Type(new Rect(cx - 300f, cy - 78f, 600f, 72f), "HARBOR",
-                64, Tint(Ivory, fade), true, TextAnchor.MiddleCenter, true, -.14f, 1.6f);
-            Type(new Rect(cx - 300f, cy + 2f, 600f, 26f), "NIGHT PATROL",
-                16, Tint(accent, fade), true, TextAnchor.MiddleCenter, false, -.06f);
-            var pill = new Rect(cx - 86f, cy + 52f, 172f, 22f);
-            FillRounded(pill, new Color(0f, 0f, 0f, .88f * fade), 11f);
-            Type(pill, "CLICK   OR   ENTER", 12, Tint(Ivory, fade), true, TextAnchor.MiddleCenter);
+            int size = Mathf.Max(1, Mathf.RoundToInt(OpeningFontSize * scale));
+            PrepareOpeningTitle(Screen.width, Screen.height, size);
+            float fade = OpeningFade();
+            if (fade > 0.001f)
+            {
+                Matrix4x4 matrix = GUI.matrix;
+                GUI.matrix = Matrix4x4.identity;
+                openingStyle.normal.textColor = Tint(OpeningInk, fade);
+                for (int i = 0; i < openingGlyphs.Length; i++)
+                    GUI.Label(openingGlyphRects[i], openingGlyphs[i], openingStyle);
+                GUI.matrix = matrix;
+            }
         }
         if (GUI.Button(screen, GUIContent.none, GUIStyle.none) && titleElapsed >= OpeningHoldBlack) RequestStart();
     }
@@ -289,42 +289,95 @@ public sealed partial class ThirdPersonGame
         float fraction = player.MaxHealth > 0 ? Mathf.Clamp01(player.Health / (float)player.MaxHealth) : 0f;
         bool critical = fraction <= .28f;
         float warning = critical ? .5f + .5f * Mathf.Sin(Time.unscaledTime * 7.1f) : 0f;
-        Color hp = critical ? Color.Lerp(ZzzHpLow, new Color32(255, 168, 96, 255), warning * .65f) : ZzzHp;
 
-        const float portraitSize = 56f;
+        const float portraitSize = 52f;
         var frame = new Rect(x, y, portraitSize, portraitSize);
-        var plate = new Rect(frame.xMax - 8f, y + 8f, 286f, 40f);
-        FillRounded(plate, new Color(0f, 0f, 0f, .78f), 8f);
-        Color frameInk = critical ? Color.Lerp(ZzzHpLow, Ivory, .3f + warning * .7f) : Ivory;
-        FillRounded(frame, frameInk, 10f);
-        var portrait = new Rect(frame.x + 2f, frame.y + 2f, frame.width - 4f, frame.height - 4f);
-        FillRounded(portrait, new Color32(22, 24, 28, 255), 8f);
+        FillRounded(frame, new Color(0f, 0f, 0f, .94f), 8f);
+        FillRounded(new Rect(frame.x + 2f, frame.y + 2f, frame.width - 4f, frame.height - 4f),
+            critical ? Color.Lerp(ZzzHpLow, Ivory, .35f + warning * .4f) : new Color32(214, 220, 226, 255), 7f);
+        var portrait = new Rect(frame.x + 3.5f, frame.y + 3.5f, frame.width - 7f, frame.height - 7f);
+        FillRounded(portrait, new Color32(12, 13, 16, 255), 6f);
         if (profileArt != null)
             GUI.DrawTexture(portrait, profileArt, ScaleMode.ScaleAndCrop, true, 0f, Color.white,
-                Vector4.zero, Vector4.one * 8f);
+                Vector4.zero, Vector4.one * 6f);
+        Type(new Rect(frame.x + 2f, frame.yMax - 14f, 22f, 12f), "01",
+            9, Ivory, true, TextAnchor.MiddleCenter, true, 0f, .8f);
 
-        float barH = 18f;
-        float barX = frame.xMax + 8f;
-        float barY = plate.center.y - barH * .5f;
-        float barW = plate.xMax - barX - 10f;
+        float barX = frame.xMax + 6f;
+        float barW = 198f;
+        float barH = 14f;
+        float barY = frame.center.y - barH * .5f + 4f;
+        Type(new Rect(barX, barY - 16f, 120f, 14f), "VESPER",
+            11, Ivory, true, TextAnchor.MiddleLeft, true, -.08f, .9f);
+
         var track = new Rect(barX, barY, barW, barH);
-        FillRounded(track, new Color(0f, 0f, 0f, .92f), 4f);
-        var inner = new Rect(track.x + 1.3f, track.y + 1.3f, track.width - 2.6f, track.height - 2.6f);
+        Matrix4x4 previous = Skew(track.center.y, -.16f);
+        FillRounded(new Rect(track.x - 1.5f, track.y - 1.5f, track.width + 3f, track.height + 3f),
+            new Color(0f, 0f, 0f, .92f), 2f);
+        FillRounded(track, new Color32(8, 9, 12, 255), 2f);
+        var inner = new Rect(track.x + 1.2f, track.y + 1.2f, track.width - 2.4f, track.height - 2.4f);
         float ghost = Mathf.Clamp01(shownHealth);
         if (ghost > fraction + .012f)
             FillRounded(new Rect(inner.x, inner.y, inner.width * ghost, inner.height),
-                new Color(1f, .96f, .82f, .72f), inner.height * .45f);
+                new Color(.85f, .9f, .94f, .55f), 1.5f);
         if (fraction > .001f)
         {
             var fill = new Rect(inner.x, inner.y, Mathf.Max(inner.height, inner.width * fraction), inner.height);
-            FillRounded(fill, hp, inner.height * .45f);
-            if (fill.width > 8f)
-                Fill(new Rect(fill.x + 2f, fill.y + .5f, fill.width - 4f, 2f), new Color(1f, 1f, 1f, .4f));
+            Color prev = GUI.color;
+            Color pulse = critical ? Color.Lerp(Color.white, new Color(1f, .72f, .55f), warning) : Color.white;
+            GUI.color = DisplayColor(pulse);
+            GUI.DrawTextureWithTexCoords(fill, PartyHealthFill(critical), new Rect(0f, 0f, fraction, 1f));
+            GUI.color = prev;
+            Fill(new Rect(fill.x + 1f, fill.y + .4f, Mathf.Max(0f, fill.width - 2f), 1.6f), new Color(1f, 1f, 1f, .45f));
+            for (int i = 1; i < 8; i++)
+            {
+                float tick = inner.x + inner.width * i / 8f;
+                if (tick > fill.xMax) break;
+                Fill(new Rect(tick, inner.y, 1f, inner.height), new Color(0f, 0f, 0f, .35f));
+            }
         }
+        GUI.matrix = previous;
+        Type(new Rect(barX, barY - 1f, barW - 4f, barH), player.Health + "/" + player.MaxHealth,
+            12, Ivory, true, TextAnchor.MiddleRight, true, -.08f, 1.15f);
 
-        Type(new Rect(barX, plate.y, barW - 8f, plate.height),
-            player.Health + "/" + player.MaxHealth,
-            14, Ivory, true, TextAnchor.MiddleRight, true, -.12f, 1.35f);
+        DrawReserveSlot(barX + barW + 10f, frame.center.y, new Color32(92, 96, 104, 255));
+        DrawReserveSlot(barX + barW + 78f, frame.center.y, new Color32(72, 70, 78, 255));
+    }
+
+    void DrawReserveSlot(float x, float midY, Color mark)
+    {
+        var face = new Rect(x, midY - 13f, 26f, 26f);
+        FillRounded(face, new Color(0f, 0f, 0f, .9f), 5f);
+        FillRounded(new Rect(face.x + 2f, face.y + 2f, face.width - 4f, face.height - 4f),
+            new Color32(18, 19, 22, 255), 4f);
+        FillRounded(new Rect(face.center.x - 4f, face.center.y - 4f, 8f, 8f), mark, 2f);
+        var bar = new Rect(face.xMax + 4f, midY - 2.5f, 36f, 5f);
+        FillRounded(bar, new Color(0f, 0f, 0f, .85f), 1.5f);
+        FillRounded(new Rect(bar.x + .6f, bar.y + .6f, 8f, bar.height - 1.2f),
+            new Color(mark.r, mark.g, mark.b, .55f), 1f);
+    }
+
+    Texture2D partyHealthFill, partyHealthCritical;
+
+    Texture2D PartyHealthFill(bool critical)
+    {
+        if (critical)
+        {
+            return partyHealthCritical ??= FinishTexture("HP critical", 128, 16, (u, v) =>
+            {
+                Color ink = Color.Lerp(new Color32(176, 24, 48, 255), new Color32(255, 168, 96, 255),
+                    Mathf.SmoothStep(0f, 1f, u));
+                float sheen = Mathf.Clamp01(.58f + .36f * v + .2f * Mathf.Exp(-Mathf.Pow((v - .8f) * 10f, 2f)));
+                return Color.Lerp(Color.black, ink, sheen);
+            });
+        }
+        return partyHealthFill ??= FinishTexture("HP vitality", 128, 16, (u, v) =>
+        {
+            Color ink = Color.Lerp(new Color32(64, 196, 28, 255), new Color32(226, 255, 72, 255),
+                Mathf.SmoothStep(0f, 1f, u));
+            float sheen = Mathf.Clamp01(.6f + .36f * v + .24f * Mathf.Exp(-Mathf.Pow((v - .82f) * 11f, 2f)));
+            return Color.Lerp(Color.black, ink, sheen);
+        });
     }
 
     void DrawBossBar(float right, float y)
@@ -603,6 +656,8 @@ public sealed partial class ThirdPersonGame
         Destroy(plateFinish);
         Destroy(meterFinish);
         Destroy(healthyFinish);
+        Destroy(partyHealthFill);
+        Destroy(partyHealthCritical);
     }
 
     static void Stroke(Vector2 a, Vector2 b, float width, Color ink)
